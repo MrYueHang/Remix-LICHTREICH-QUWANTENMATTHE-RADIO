@@ -12,3 +12,7 @@
 ## 3. Ollama (Lokale Track-Metadaten-Pflege)
 - [ ] Lokales Skript/Prompt nutzen, um neue `.mp3`/`.wav`-Dateien im Audio-Ordner zu scannen (Dateiname, Länge via `ffprobe`, BPM-Tag) und automatisch neue Track-Einträge im Format von `public/radio-manifest.json` zu generieren.
 - [ ] Cover-Zuordnung pro Kanal (`berliner-technofreude`, `quwantenmatthe-schnittkante`, `triphop-keller`, `ska-hugo-bruch`) validieren, bevor das aktualisierte Manifest committet wird.
+
+## 4. Claude (Technische Vertiefung & Unabhängige Gegenprüfung)
+- [ ] Siehe ausführliche Architektur- & Audit-Übergabe in [`docs/handover-claude.md`](docs/handover-claude.md).
+- [ ] Fokus: Echte Web-Audio-/Playwright-E2E-Verifikation der Dual-Deck-Engine (`RadioAudioEngine.ts`), echte Beat-Onset-/BPM-Erkennung für hochgeladene `.mp3`/`.wav`-Puffer, optionales Multi-Device-PFL-Routing (`AudioContext.setSinkId`) und Canvas-Wellenform-Rendering in `DualDeckConsole.tsx`.

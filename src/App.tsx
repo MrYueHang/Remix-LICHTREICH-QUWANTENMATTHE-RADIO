@@ -1,11 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
-import { RadioAudioEngine, type EngineSnapshot } from './audio/RadioAudioEngine';
+import {
+  Circle,
+  Disc3,
+  Download,
+  Layers,
+  Plus,
+  Radio,
+  Sliders,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  RadioAudioEngine,
+  createInitialDeckSnapshot,
+  type EngineSnapshot,
+} from './audio/RadioAudioEngine';
+import { AsciiSpectrumVisualizer } from './components/AsciiSpectrumVisualizer';
 import { ChannelSelector } from './components/ChannelSelector';
 import { CoverDisplay } from './components/CoverDisplay';
 import { DeckControls, type RecordedTakeInfo } from './components/DeckControls';
 import { DjSpurMixer } from './components/DjSpurMixer';
 import { DropZoneUploader, type DroppedMediaPayload } from './components/DropZoneUploader';
+import { DualDeckConsole, type CatalogTrackOption } from './components/DualDeckConsole';
 import { StationCueTicker } from './components/StationCueTicker';
 import { ToneMatrix30 } from './components/ToneMatrix30';
 import {
@@ -16,11 +34,17 @@ import { UniversalItemInspector } from './components/UniversalItemInspector';
 import { SEQUENCES_30, type SequencePreset } from './sequencer30';
 import type { ToneSpec30 } from './tones30';
 import type {
+  AppMode,
+  CrossfaderCurve,
+  DeckEqState,
+  DeckId,
   GrooveStyle,
   RadioChannel,
   RadioManifest,
   RadioTrack,
   SpurLaneId,
+  TransitionBars,
+  TransitionStyle,
   UniversalRadioItem,
 } from './types/radio';
 import {
@@ -257,6 +281,9 @@ export default function App() {
   const renderedVideoUrlRef = useRef<string | null>(null);
   const videoAbortRef = useRef<AbortController | null>(null);
 
+  const [appMode, setAppMode] = useState<AppMode>('listen');
+  const [expertOpen, setExpertOpen] = useState<boolean>(false);
+
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
     isPlaying: false,
     isLoading: false,
@@ -285,6 +312,14 @@ export default function App() {
     isRecording: false,
     recordingSec: 0,
     fullSpectrum: true,
+    focusedDeckId: 'A',
+    crossfader: 0,
+    crossfaderCurve: 'smooth',
+    decks: {
+      A: createInitialDeckSnapshot('A'),
+      B: createInitialDeckSnapshot('B'),
+    },
+    autoTransition: null,
   });
 
   useEffect(() => {
@@ -332,6 +367,64 @@ export default function App() {
   }, [activeChannel, activeTrack]);
 
   const activeBpm = activeTrack?.bpm ?? 124;
+
+  const catalogOptions: CatalogTrackOption[] = useMemo(() => {
+    if (!manifest) return [];
+    const list: CatalogTrackOption[] = [];
+    for (const ch of manifest.channels) {
+      for (const tr of ch.tracks) {
+        list.push({
+          channelId: ch.id,
+          channelLabel: `${ch.band} ${ch.frequency}`,
+          profile: ch.pulseProfile,
+          fallbackSequence: ch.toneSequence,
+          track: tr,
+        });
+      }
+    }
+    return list;
+  }, [manifest]);
+
+  // Disable radio playlist auto-advance during Dual-Deck JAM mode, and preload decks cleanly
+  useEffect(() => {
+    engineRef.current?.setRadioAutoAdvanceEnabled(appMode !== 'jam');
+    if (appMode !== 'jam' || !manifest || !engineRef.current || catalogOptions.length === 0) {
+      return;
+    }
+    const engine = engineRef.current;
+    if (!snapshot.decks.A.trackId) {
+      const primary =
+        catalogOptions.find(
+          (o) => o.channelId === activeChannel?.id && o.track.id === activeTrack?.id
+        ) ?? catalogOptions[0];
+      if (primary) {
+        void engine.loadDeckTrack('A', primary.track, primary.profile, {
+          autoplay: false,
+          fallbackSequence: primary.fallbackSequence,
+        });
+      }
+    }
+    if (!snapshot.decks.B.trackId) {
+      const secondary =
+        catalogOptions.find((o) => o.channelId !== activeChannel?.id) ??
+        catalogOptions[1] ??
+        catalogOptions[0];
+      if (secondary) {
+        void engine.loadDeckTrack('B', secondary.track, secondary.profile, {
+          autoplay: false,
+          fallbackSequence: secondary.fallbackSequence,
+        });
+      }
+    }
+  }, [
+    appMode,
+    activeChannel?.id,
+    activeTrack?.id,
+    catalogOptions,
+    manifest,
+    snapshot.decks.A.trackId,
+    snapshot.decks.B.trackId,
+  ]);
 
   const activeUniversalItem: UniversalRadioItem | null = useMemo(() => {
     if (activeTrack?.universalItem) return activeTrack.universalItem;
@@ -670,6 +763,93 @@ export default function App() {
 
   const handlePreviewTone = useCallback((tone: ToneSpec30) => {
     engineRef.current?.previewTone(tone.id);
+  }, []);
+
+  const handleFocusDeck = useCallback((deckId: DeckId) => {
+    engineRef.current?.setFocusedDeck(deckId);
+  }, []);
+
+  const handleLoadDeckTrack = useCallback((deckId: DeckId, option: CatalogTrackOption) => {
+    engineRef.current?.setFocusedDeck(deckId);
+    void engineRef.current?.loadDeckTrack(deckId, option.track, option.profile, {
+      autoplay: false,
+      fallbackSequence: option.fallbackSequence,
+    });
+  }, []);
+
+  const handleToggleDeckPlay = useCallback(
+    (deckId: DeckId) => {
+      const fallbackOpt =
+        deckId === 'A'
+          ? catalogOptions.find(
+              (o) => o.channelId === activeChannel?.id && o.track.id === activeTrack?.id
+            ) ?? catalogOptions[0]
+          : catalogOptions.find((o) => o.channelId !== activeChannel?.id) ??
+            catalogOptions[1] ??
+            catalogOptions[0];
+
+      void engineRef.current?.toggleDeckPlay(
+        deckId,
+        fallbackOpt?.track,
+        fallbackOpt?.profile,
+        fallbackOpt?.fallbackSequence
+      );
+    },
+    [activeChannel?.id, activeTrack?.id, catalogOptions]
+  );
+
+  const handleSeekDeck = useCallback((deckId: DeckId, sec: number) => {
+    engineRef.current?.seekDeck(deckId, sec);
+  }, []);
+
+  const handleSetCuePoint = useCallback((deckId: DeckId) => {
+    engineRef.current?.setDeckCuePoint(deckId);
+  }, []);
+
+  const handleCueHold = useCallback((deckId: DeckId, active: boolean) => {
+    engineRef.current?.jumpDeckToCue(deckId, active);
+  }, []);
+
+  const handleTogglePfl = useCallback(
+    (deckId: DeckId) => {
+      engineRef.current?.setDeckPfl(deckId, !snapshot.decks[deckId].pflEnabled);
+    },
+    [snapshot.decks]
+  );
+
+  const handleSyncDeck = useCallback((deckId: DeckId) => {
+    engineRef.current?.syncDeck(deckId);
+  }, []);
+
+  const handleChangeDeckBpm = useCallback((deckId: DeckId, bpm: number) => {
+    engineRef.current?.setDeckBpm(deckId, bpm);
+  }, []);
+
+  const handleChangeDeckVolume = useCallback((deckId: DeckId, vol: number) => {
+    engineRef.current?.setDeckVolume(deckId, vol);
+  }, []);
+
+  const handleChangeDeckEq = useCallback((deckId: DeckId, patch: Partial<DeckEqState>) => {
+    engineRef.current?.setDeckEq(deckId, patch);
+  }, []);
+
+  const handleChangeCrossfader = useCallback((value: number) => {
+    engineRef.current?.setCrossfader(value);
+  }, []);
+
+  const handleChangeCrossfaderCurve = useCallback((curve: CrossfaderCurve) => {
+    engineRef.current?.setCrossfaderCurve(curve);
+  }, []);
+
+  const handleStartAutoTransition = useCallback(
+    (fromDeck: DeckId, style: TransitionStyle, bars: TransitionBars) => {
+      engineRef.current?.startAutoTransition(fromDeck, style, bars);
+    },
+    []
+  );
+
+  const handleCancelAutoTransition = useCallback(() => {
+    engineRef.current?.cancelAutoTransition();
   }, []);
 
   const handleClearRecording = useCallback(() => {
@@ -1163,30 +1343,44 @@ export default function App() {
   const handleToggleStepTone = useCallback(
     (stepIndex: number, nextToneId: number | null) => {
       if (!activeChannel || !activeTrack) return;
-      const nextSeq = [...activeSequence];
+      const focusedSeq =
+        appMode === 'jam'
+          ? snapshot.decks[snapshot.focusedDeckId].toneSequence
+          : activeSequence;
+      const nextSeq = [...focusedSeq];
       nextSeq[stepIndex] = nextToneId;
       engineRef.current?.updateSequence(nextSeq);
       if (nextToneId !== null) {
         engineRef.current?.previewTone(nextToneId);
       }
 
-      setManifest((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          channels: prev.channels.map((ch) => {
-            if (ch.id !== activeChannel.id) return ch;
-            return {
-              ...ch,
-              tracks: ch.tracks.map((tr, idx) =>
-                idx === activeTrackIndex ? { ...tr, toneSequence: nextSeq } : tr
-              ),
-            };
-          }),
-        };
-      });
+      if (appMode !== 'jam' || snapshot.decks[snapshot.focusedDeckId].trackId === activeTrack.id) {
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) => {
+              if (ch.id !== activeChannel.id) return ch;
+              return {
+                ...ch,
+                tracks: ch.tracks.map((tr, idx) =>
+                  idx === activeTrackIndex ? { ...tr, toneSequence: nextSeq } : tr
+                ),
+              };
+            }),
+          };
+        });
+      }
     },
-    [activeChannel, activeSequence, activeTrack, activeTrackIndex]
+    [
+      activeChannel,
+      activeSequence,
+      activeTrack,
+      activeTrackIndex,
+      appMode,
+      snapshot.decks,
+      snapshot.focusedDeckId,
+    ]
   );
 
   const handleUpdateFullSequence = useCallback(
@@ -1194,28 +1388,38 @@ export default function App() {
       if (!activeChannel || !activeTrack || nextSeq.length === 0) return;
       engineRef.current?.updateSequence(nextSeq);
 
-      setManifest((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          channels: prev.channels.map((ch) => {
-            if (ch.id !== activeChannel.id) return ch;
-            return {
-              ...ch,
-              tracks: ch.tracks.map((tr, idx) =>
-                idx === activeTrackIndex ? { ...tr, toneSequence: [...nextSeq] } : tr
-              ),
-            };
-          }),
-        };
-      });
+      if (appMode !== 'jam' || snapshot.decks[snapshot.focusedDeckId].trackId === activeTrack.id) {
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) => {
+              if (ch.id !== activeChannel.id) return ch;
+              return {
+                ...ch,
+                tracks: ch.tracks.map((tr, idx) =>
+                  idx === activeTrackIndex ? { ...tr, toneSequence: [...nextSeq] } : tr
+                ),
+              };
+            }),
+          };
+        });
+      }
       triggerCueAnnouncement(
         nextSeq.length >= 30
           ? 'VOLLSPEKTRUM +++30 SEQUENZ GELADEN (T01–T30)'
           : `${nextSeq.length}-STEP SEQUENZ AKTUALISIERT`
       );
     },
-    [activeChannel, activeTrack, activeTrackIndex, triggerCueAnnouncement]
+    [
+      activeChannel,
+      activeTrack,
+      activeTrackIndex,
+      appMode,
+      snapshot.decks,
+      snapshot.focusedDeckId,
+      triggerCueAnnouncement,
+    ]
   );
 
   const handleToggleTts = useCallback(() => {
@@ -1641,66 +1845,126 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Split Deck Workspace */}
+      {/* Main Workspace Container */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto border-x border-[#242422] flex flex-col">
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* Left Control Column: Channels, Transport, BPM, Crossfade, Rotation, Drop-Zone */}
-          <aside className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422] flex flex-col bg-[#0A0A0A]">
-            <ChannelSelector
-              channels={manifest.channels}
-              activeChannelId={activeChannel.id}
-              isPlaying={snapshot.isPlaying}
-              onSelectChannel={handleSelectChannel}
-            />
+        {/* Reduced Mode Navigation Toolbar: LISTEN / JAM / PRODUCE + EXPERTE */}
+        <div
+          role="navigation"
+          aria-label="Arbeitsmodus"
+          className="border-b border-[#242422] bg-[#111110] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Studio-Modi">
+            {(
+              [
+                { id: 'listen', label: 'LISTEN', sub: 'Radio & Kanäle', icon: Radio },
+                { id: 'jam', label: 'JAM', sub: '2 Decks · Mix & Takt', icon: Disc3 },
+                { id: 'produce', label: 'PRODUCE', sub: 'Rec · Track · Video', icon: Layers },
+              ] as const
+            ).map((mode) => {
+              const Icon = mode.icon;
+              const active = appMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setAppMode(mode.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? mode.id === 'jam'
+                        ? 'bg-[#E13B22] border-[#E13B22] text-[#F4F4F0]'
+                        : mode.id === 'produce'
+                        ? 'bg-[#D98218] border-[#D98218] text-[#0A0A0A]'
+                        : 'bg-[#F4F4F0] border-[#F4F4F0] text-[#0A0A0A]'
+                      : 'bg-[#0A0A0A] border-[#2C2C2A] text-[#A8A8A0] hover:border-[#F4F4F0] hover:text-[#F4F4F0]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>{mode.label}</span>
+                  <span
+                    className={`hidden sm:inline text-[10px] font-normal ${
+                      active
+                        ? mode.id === 'jam'
+                          ? 'text-[#F4F4F0]/85'
+                          : 'text-[#0A0A0A]/75'
+                        : 'text-[#787872]'
+                    }`}
+                  >
+                    · {mode.sub}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-            <DeckControls
-              tracks={activeChannel.tracks}
-              activeTrackIndex={activeTrackIndex}
-              isPlaying={snapshot.isPlaying}
-              isLoading={snapshot.isLoading}
-              signalMode={snapshot.signalMode}
-              currentTimeSec={snapshot.currentTimeSec}
-              durationSec={snapshot.durationSec}
-              bpm={activeBpm}
-              crossfadeSec={crossfadeSec}
-              volume={volume}
-              isRecording={snapshot.isRecording}
-              recordingSec={snapshot.recordingSec}
-              lastRecording={lastRecording}
-              recordingError={recordingError}
-              jamMic={jamMic}
-              jamBusy={jamBusy}
-              onTogglePlay={handleTogglePlay}
-              onNextTrack={handleNextTrack}
-              onSelectTrack={handleSelectTrack}
-              onSeek={handleSeek}
-              onChangeBpm={handleChangeBpm}
-              onChangeCrossfade={handleChangeCrossfade}
-              onChangeVolume={handleChangeVolume}
-              onToggleRecord={() => void handleToggleRecord()}
-              onChangeJamMic={setJamMic}
-              onProduceJam={() => void handleProduceJam()}
-              onLoadRecordingToDeck={() => void handleLoadRecordingToDeck()}
-              onClearRecording={handleClearRecording}
-            />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setExpertOpen((v) => !v)}
+              aria-pressed={expertOpen}
+              className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                expertOpen
+                  ? 'bg-[#D98218] border-[#D98218] text-[#0A0A0A]'
+                  : 'bg-[#0A0A0A] border-[#2C2C2A] text-[#A8A8A0] hover:border-[#F4F4F0] hover:text-[#F4F4F0]'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>
+                {expertOpen ? 'EXPERTE: AN' : 'EXPERTE: AUS'}
+              </span>
+            </button>
+          </div>
+        </div>
 
-            <div className="mt-auto border-t border-[#242422]">
-              <DropZoneUploader
-                activeChannelName={activeChannel.name}
-                defaultBpm={activeBpm}
-                persistedTrackCount={totalPersistedTracks}
-                onFilesAccepted={handleFilesAccepted}
-                onClearPersisted={handleClearPersisted}
+        {/* MODE 1: LISTEN (Clean Constructivist Radio Deck) */}
+        {appMode === 'listen' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            <aside className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422] flex flex-col bg-[#0A0A0A]">
+              <ChannelSelector
+                channels={manifest.channels}
+                activeChannelId={activeChannel.id}
+                isPlaying={snapshot.isPlaying}
+                onSelectChannel={handleSelectChannel}
               />
-            </div>
-          </aside>
 
-          {/* Right Primary Stage: Cover Display, Live ASCII Analyzer, 30-Tone Matrix & Station-ID Ticker */}
-          <section
-            aria-label="Sendebühne"
-            className="lg:col-span-7 flex flex-col justify-between bg-[#0A0A0A]"
-          >
-            <div>
+              <DeckControls
+                tracks={activeChannel.tracks}
+                activeTrackIndex={activeTrackIndex}
+                isPlaying={snapshot.isPlaying}
+                isLoading={snapshot.isLoading}
+                signalMode={snapshot.signalMode}
+                currentTimeSec={snapshot.currentTimeSec}
+                durationSec={snapshot.durationSec}
+                bpm={activeBpm}
+                crossfadeSec={crossfadeSec}
+                volume={volume}
+                isRecording={snapshot.isRecording}
+                recordingSec={snapshot.recordingSec}
+                lastRecording={lastRecording}
+                recordingError={recordingError}
+                jamMic={jamMic}
+                jamBusy={jamBusy}
+                showRecordingControls={expertOpen}
+                onTogglePlay={handleTogglePlay}
+                onNextTrack={handleNextTrack}
+                onSelectTrack={handleSelectTrack}
+                onSeek={handleSeek}
+                onChangeBpm={handleChangeBpm}
+                onChangeCrossfade={handleChangeCrossfade}
+                onChangeVolume={handleChangeVolume}
+                onToggleRecord={() => void handleToggleRecord()}
+                onChangeJamMic={setJamMic}
+                onProduceJam={() => void handleProduceJam()}
+                onLoadRecordingToDeck={() => void handleLoadRecordingToDeck()}
+                onClearRecording={handleClearRecording}
+              />
+            </aside>
+
+            <section
+              aria-label="Sendebühne"
+              className="lg:col-span-7 flex flex-col justify-between bg-[#0A0A0A]"
+            >
               <CoverDisplay
                 channel={activeChannel}
                 track={activeTrack}
@@ -1713,33 +1977,6 @@ export default function App() {
                 onToggleFullSpectrum={handleToggleFullSpectrum}
               />
 
-              <DjSpurMixer
-                intensity={snapshot.intensity}
-                drive={snapshot.drive}
-                grooveStyle={snapshot.grooveStyle}
-                resolvedGroove={snapshot.resolvedGroove}
-                laneMixer={snapshot.laneMixer}
-                laneActive={snapshot.laneActive}
-                currentSequence={activeSequence}
-                activeStepIndex={snapshot.activeStepIndex ?? 0}
-                isPlaying={snapshot.isPlaying}
-                onChangeIntensity={handleChangeIntensity}
-                onChangeDrive={handleChangeDrive}
-                onChangeGrooveStyle={handleChangeGrooveStyle}
-                onChangeLane={handleChangeLane}
-              />
-
-              <ToneMatrix30
-                activeToneId={snapshot.activeToneId ?? null}
-                activeStepIndex={snapshot.activeStepIndex ?? 0}
-                currentSequence={activeSequence}
-                isPlaying={snapshot.isPlaying}
-                onPreviewTone={handlePreviewTone}
-                onSelectPreset={handleSelectPreset}
-                onToggleStepTone={handleToggleStepTone}
-                onUpdateFullSequence={handleUpdateFullSequence}
-              />
-
               <StationCueTicker
                 cueText={cueText || activeChannel.stationCue}
                 cueKey={cueKey}
@@ -1750,76 +1987,370 @@ export default function App() {
                   triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
                 }
               />
+            </section>
+          </div>
+        )}
+
+        {/* MODE 2: JAM (Mixxx × djay × DJ.Studio Dual-Deck Cockpit) */}
+        {appMode === 'jam' && (
+          <div className="flex flex-col">
+            <DualDeckConsole
+              decks={snapshot.decks}
+              focusedDeckId={snapshot.focusedDeckId}
+              crossfader={snapshot.crossfader}
+              crossfaderCurve={snapshot.crossfaderCurve}
+              autoTransition={snapshot.autoTransition}
+              volume={volume}
+              catalogOptions={catalogOptions}
+              isRecording={snapshot.isRecording}
+              recordingSec={snapshot.recordingSec}
+              jamMic={jamMic}
+              jamBusy={jamBusy}
+              lastRecording={lastRecording}
+              recordingError={recordingError}
+              expertOpen={expertOpen}
+              onFocusDeck={handleFocusDeck}
+              onLoadTrack={handleLoadDeckTrack}
+              onTogglePlay={handleToggleDeckPlay}
+              onSeekDeck={handleSeekDeck}
+              onSetCuePoint={handleSetCuePoint}
+              onCueHold={handleCueHold}
+              onTogglePfl={handleTogglePfl}
+              onSyncDeck={handleSyncDeck}
+              onChangeDeckBpm={handleChangeDeckBpm}
+              onChangeDeckVolume={handleChangeDeckVolume}
+              onChangeDeckEq={handleChangeDeckEq}
+              onChangeCrossfader={handleChangeCrossfader}
+              onChangeCrossfaderCurve={handleChangeCrossfaderCurve}
+              onStartAutoTransition={handleStartAutoTransition}
+              onCancelAutoTransition={handleCancelAutoTransition}
+              onChangeVolume={handleChangeVolume}
+              onToggleRecord={() => void handleToggleRecord()}
+              onChangeJamMic={setJamMic}
+              onProduceJam={() => void handleProduceJam()}
+              onToggleExpert={() => setExpertOpen((v) => !v)}
+            />
+
+            <AsciiSpectrumVisualizer
+              analyser={engineRef.current?.getAnalyser() ?? null}
+              isPlaying={snapshot.isPlaying}
+              signalMode={snapshot.signalMode}
+              activeToneLabel={snapshot.decks[snapshot.focusedDeckId].activeToneLabel}
+              fullSpectrum={snapshot.fullSpectrum}
+              onToggleFullSpectrum={handleToggleFullSpectrum}
+            />
+
+            <StationCueTicker
+              cueText={cueText || activeChannel.stationCue}
+              cueKey={cueKey}
+              ttsEnabled={ttsEnabled}
+              isSpeaking={isSpeaking}
+              speechSupported={speechAvailable}
+              onSpeakNow={() =>
+                triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
+              }
+            />
+          </div>
+        )}
+
+        {/* MODE 3: PRODUCE (Capture, Universal Input, Werk-ID, 4 Outputs & Channels) */}
+        {appMode === 'produce' && (
+          <div className="flex flex-col">
+            {/* Direct Recording & Drop-Zone Strip */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#242422] bg-[#0A0A0A]">
+              <div className="lg:col-span-5 p-4 border-b lg:border-b-0 lg:border-r border-[#242422] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold tracking-wider text-[#F4F4F0]">
+                    LIVE-AUFNAHME & MASTER-TAKE
+                  </h2>
+                  <span className="text-[11px] text-[#787872]">
+                    {activeChannel.band} {activeChannel.frequency}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleRecord()}
+                    disabled={jamBusy}
+                    aria-pressed={snapshot.isRecording}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border transition-colors cursor-pointer whitespace-nowrap tabular-nums disabled:opacity-40 ${
+                      snapshot.isRecording
+                        ? 'bg-[#E13B22] border-[#F4F4F0] text-[#F4F4F0]'
+                        : 'bg-[#111110] border-[#2C2C2A] text-[#F4F4F0] hover:border-[#E13B22]'
+                    }`}
+                  >
+                    {snapshot.isRecording ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current" strokeWidth={2} />
+                        <span>STOPP · {snapshot.recordingSec}s</span>
+                      </>
+                    ) : (
+                      <>
+                        <Circle className="w-3 h-3 fill-[#E13B22] text-[#E13B22]" strokeWidth={2} />
+                        <span>REC AUFNEHMEN</span>
+                      </>
+                    )}
+                  </button>
+
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] cursor-pointer select-none whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={jamMic}
+                      disabled={snapshot.isRecording || jamBusy}
+                      onChange={(e) => setJamMic(e.target.checked)}
+                      className="accent-[#E13B22]"
+                    />
+                    <span>JAM MIC</span>
+                  </label>
+                </div>
+
+                {recordingError && (
+                  <p role="alert" className="text-[11px] text-[#E13B22]">
+                    {recordingError}
+                  </p>
+                )}
+
+                {lastRecording && !snapshot.isRecording && (
+                  <div className="px-3 py-2 border border-[#2C2C2A] bg-[#111110] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#D98218] font-semibold tabular-nums">
+                      TAKE · {lastRecording.durationSec}s · {Math.round(lastRecording.sizeBytes / 1024)} KB
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={lastRecording.url}
+                        download={lastRecording.filename}
+                        className="inline-flex items-center gap-1 px-2 py-1 bg-[#F4F4F0] text-[#0A0A0A] font-semibold"
+                      >
+                        <Download className="w-3 h-3" strokeWidth={2} />
+                        <span>Master</span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={jamBusy}
+                        onClick={() => void handleLoadRecordingToDeck()}
+                        className="inline-flex items-center gap-1 px-2 py-1 border border-[#2C2C2A] bg-[#0A0A0A] text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" strokeWidth={2} />
+                        <span>Ins Deck</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={jamBusy}
+                        onClick={handleClearRecording}
+                        aria-label="Aufnahme verwerfen"
+                        className="p-1 text-[#787872] hover:text-[#E13B22] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" strokeWidth={2} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7">
+                <DropZoneUploader
+                  activeChannelName={activeChannel.name}
+                  defaultBpm={activeBpm}
+                  persistedTrackCount={totalPersistedTracks}
+                  onFilesAccepted={handleFilesAccepted}
+                  onClearPersisted={handleClearPersisted}
+                />
+              </div>
             </div>
+
+            <ProductionStudioBar
+              workTitle={effectiveWorkTitle}
+              onChangeWorkTitle={setWorkTitleOverride}
+              activeWorkId={activeWorkId}
+              activeChannel={activeChannel}
+              activeTrack={activeTrack}
+              activeItem={activeUniversalItem}
+              bpm={activeBpm}
+              grooveStyle={snapshot.grooveStyle}
+              resolvedGroove={snapshot.resolvedGroove}
+              intensity={snapshot.intensity}
+              drive={snapshot.drive}
+              fullSpectrum={snapshot.fullSpectrum}
+              laneMixer={snapshot.laneMixer}
+              activeSequence={activeSequence}
+              lastRecording={lastRecording}
+              jamBusy={jamBusy}
+              videoProgress={videoProgress}
+              renderedVideo={renderedVideo}
+              studioError={studioError}
+              onSendToRadio={handleSendToRadio}
+              onProduceTrackZip={() => void handleProduceJam()}
+              onExportMixBundle={handleExportMixBundle}
+              onImportMixSession={handleImportMixSession}
+              onRenderVideo={() => void handleRenderVideo()}
+              onCancelVideo={handleCancelVideo}
+            />
+
+            <section
+              aria-label="Universal-Signal-Studio"
+              className="border-t border-[#242422] grid grid-cols-1 lg:grid-cols-12 bg-[#0A0A0A]"
+            >
+              <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422]">
+                <UniversalInputSynthesizer
+                  channels={manifest.channels}
+                  activeChannelId={activeChannel.id}
+                  isSynthesizing={isSynthesizing}
+                  error={synthError}
+                  onSynthesize={handleSynthesize}
+                  onImportJson={handleImportJson}
+                />
+              </div>
+              <div className="lg:col-span-7">
+                <UniversalItemInspector
+                  items={universalItems}
+                  selectedItemId={selectedUniversalItemId}
+                  channels={manifest.channels}
+                  onSelectItem={setSelectedUniversalItemId}
+                  onLoadIntoDeck={(item) => handleLoadUniversalItemIntoDeck(item)}
+                  onApplySequenceToMatrix={handleApplySequenceToMatrix}
+                  onTriggerCue={(text) => triggerCueAnnouncement(text, true)}
+                  onDeleteItem={handleDeleteUniversalItem}
+                />
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* EXPERT LAYER: 4-Spur-Synthese, 30-Ton-Matrix, Vollspektrum & Universal-Input */}
+        {expertOpen && (
+          <section
+            aria-label="Experten-Synthese-Deck"
+            className="border-t-2 border-[#D98218] bg-[#0A0A0A] flex flex-col"
+          >
+            <div className="px-4 py-2.5 border-b border-[#242422] bg-[#14120D] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Sliders className="w-3.5 h-3.5 text-[#D98218]" strokeWidth={2} />
+                <h2 className="text-xs font-semibold tracking-wider text-[#F4F4F0]">
+                  EXPERTENEBENE · 4-SPUR-SYNTHESE · 30-TON-MATRIX · VOLLSPEKTRUM
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-[#A8A8A0]">Ziel-Deck:</span>
+                {(['A', 'B'] as const).map((dId) => (
+                  <button
+                    key={dId}
+                    type="button"
+                    onClick={() => handleFocusDeck(dId)}
+                    className={`px-2.5 py-1 text-[11px] font-semibold border cursor-pointer ${
+                      snapshot.focusedDeckId === dId
+                        ? dId === 'A'
+                          ? 'bg-[#E13B22] border-[#E13B22] text-[#F4F4F0]'
+                          : 'bg-[#D98218] border-[#D98218] text-[#0A0A0A]'
+                        : 'bg-[#0A0A0A] border-[#2C2C2A] text-[#A8A8A0] hover:text-[#F4F4F0]'
+                    }`}
+                  >
+                    DECK {dId}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleToggleFullSpectrum}
+                  aria-pressed={snapshot.fullSpectrum}
+                  className={`px-2.5 py-1 text-[11px] font-semibold border cursor-pointer ${
+                    snapshot.fullSpectrum
+                      ? 'bg-[#F4F4F0] border-[#F4F4F0] text-[#0A0A0A]'
+                      : 'bg-[#0A0A0A] border-[#2C2C2A] text-[#A8A8A0] hover:text-[#F4F4F0]'
+                  }`}
+                >
+                  {snapshot.fullSpectrum ? 'VOLLSPEKTRUM: AN' : 'VOLLSPEKTRUM: AUS'}
+                </button>
+              </div>
+            </div>
+
+            <DjSpurMixer
+              intensity={snapshot.decks[snapshot.focusedDeckId].intensity}
+              drive={snapshot.decks[snapshot.focusedDeckId].drive}
+              grooveStyle={snapshot.decks[snapshot.focusedDeckId].grooveStyle}
+              resolvedGroove={snapshot.decks[snapshot.focusedDeckId].resolvedGroove}
+              laneMixer={snapshot.decks[snapshot.focusedDeckId].laneMixer}
+              laneActive={snapshot.decks[snapshot.focusedDeckId].laneActive}
+              currentSequence={
+                appMode === 'jam'
+                  ? snapshot.decks[snapshot.focusedDeckId].toneSequence
+                  : activeSequence
+              }
+              activeStepIndex={snapshot.decks[snapshot.focusedDeckId].activeStepIndex}
+              isPlaying={snapshot.decks[snapshot.focusedDeckId].isPlaying}
+              onChangeIntensity={handleChangeIntensity}
+              onChangeDrive={handleChangeDrive}
+              onChangeGrooveStyle={handleChangeGrooveStyle}
+              onChangeLane={handleChangeLane}
+            />
+
+            <ToneMatrix30
+              activeToneId={snapshot.decks[snapshot.focusedDeckId].activeToneId ?? null}
+              activeStepIndex={snapshot.decks[snapshot.focusedDeckId].activeStepIndex}
+              currentSequence={
+                appMode === 'jam'
+                  ? snapshot.decks[snapshot.focusedDeckId].toneSequence
+                  : activeSequence
+              }
+              isPlaying={snapshot.decks[snapshot.focusedDeckId].isPlaying}
+              onPreviewTone={handlePreviewTone}
+              onSelectPreset={handleSelectPreset}
+              onToggleStepTone={handleToggleStepTone}
+              onUpdateFullSequence={handleUpdateFullSequence}
+            />
+
+            {appMode !== 'produce' && (
+              <>
+                <div className="border-t border-[#242422]">
+                  <DropZoneUploader
+                    activeChannelName={activeChannel.name}
+                    defaultBpm={activeBpm}
+                    persistedTrackCount={totalPersistedTracks}
+                    onFilesAccepted={handleFilesAccepted}
+                    onClearPersisted={handleClearPersisted}
+                  />
+                </div>
+                <section
+                  aria-label="Universal-Signal-Studio"
+                  className="border-t border-[#242422] grid grid-cols-1 lg:grid-cols-12 bg-[#0A0A0A]"
+                >
+                  <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422]">
+                    <UniversalInputSynthesizer
+                      channels={manifest.channels}
+                      activeChannelId={activeChannel.id}
+                      isSynthesizing={isSynthesizing}
+                      error={synthError}
+                      onSynthesize={handleSynthesize}
+                      onImportJson={handleImportJson}
+                    />
+                  </div>
+                  <div className="lg:col-span-7">
+                    <UniversalItemInspector
+                      items={universalItems}
+                      selectedItemId={selectedUniversalItemId}
+                      channels={manifest.channels}
+                      onSelectItem={setSelectedUniversalItemId}
+                      onLoadIntoDeck={(item) => handleLoadUniversalItemIntoDeck(item)}
+                      onApplySequenceToMatrix={handleApplySequenceToMatrix}
+                      onTriggerCue={(text) => triggerCueAnnouncement(text, true)}
+                      onDeleteItem={handleDeleteUniversalItem}
+                    />
+                  </div>
+                </section>
+              </>
+            )}
           </section>
-        </div>
-
-        {/* Lower Universal Radio Item Synthesizer & Kuno/Deck Inspector Bay */}
-        <section
-          aria-label="Universal-Signal-Studio"
-          className="border-t border-[#242422] grid grid-cols-1 lg:grid-cols-12 bg-[#0A0A0A]"
-        >
-          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422]">
-            <UniversalInputSynthesizer
-              channels={manifest.channels}
-              activeChannelId={activeChannel.id}
-              isSynthesizing={isSynthesizing}
-              error={synthError}
-              onSynthesize={handleSynthesize}
-              onImportJson={handleImportJson}
-            />
-          </div>
-          <div className="lg:col-span-7">
-            <UniversalItemInspector
-              items={universalItems}
-              selectedItemId={selectedUniversalItemId}
-              channels={manifest.channels}
-              onSelectItem={setSelectedUniversalItemId}
-              onLoadIntoDeck={(item) => handleLoadUniversalItemIntoDeck(item)}
-              onApplySequenceToMatrix={handleApplySequenceToMatrix}
-              onTriggerCue={(text) => triggerCueAnnouncement(text, true)}
-              onDeleteItem={handleDeleteUniversalItem}
-            />
-          </div>
-        </section>
-
-        <ProductionStudioBar
-          workTitle={effectiveWorkTitle}
-          onChangeWorkTitle={setWorkTitleOverride}
-          activeWorkId={activeWorkId}
-          activeChannel={activeChannel}
-          activeTrack={activeTrack}
-          activeItem={activeUniversalItem}
-          bpm={activeBpm}
-          grooveStyle={snapshot.grooveStyle}
-          resolvedGroove={snapshot.resolvedGroove}
-          intensity={snapshot.intensity}
-          drive={snapshot.drive}
-          fullSpectrum={snapshot.fullSpectrum}
-          laneMixer={snapshot.laneMixer}
-          activeSequence={activeSequence}
-          lastRecording={lastRecording}
-          jamBusy={jamBusy}
-          videoProgress={videoProgress}
-          renderedVideo={renderedVideo}
-          studioError={studioError}
-          onSendToRadio={handleSendToRadio}
-          onProduceTrackZip={() => void handleProduceJam()}
-          onExportMixBundle={handleExportMixBundle}
-          onImportMixSession={handleImportMixSession}
-          onRenderVideo={() => void handleRenderVideo()}
-          onCancelVideo={handleCancelVideo}
-        />
+        )}
 
         <footer className="border-t border-[#242422] px-4 py-3 bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#787872]">
           <div className="flex items-center gap-2">
             <span>{manifest.stationTagline ?? '30-TON-BANK · T01–T30 · NO VOICE BY DEFAULT'}</span>
             <span aria-hidden="true">·</span>
-            <span>Crossfade 0–8 s</span>
+            <span>Dual-Deck DJ Engine</span>
             <span aria-hidden="true">·</span>
             <span>LocalStorage aktiv</span>
           </div>
-          <span>QuWantenMATThE Underground Broadcast</span>
+          <span>HerrQünstla // QuWantenMATThE</span>
         </footer>
       </main>
     </div>

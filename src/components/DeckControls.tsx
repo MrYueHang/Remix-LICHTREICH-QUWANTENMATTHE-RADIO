@@ -30,6 +30,7 @@ interface DeckControlsProps {
   recordingError: string | null;
   jamMic: boolean;
   jamBusy: boolean;
+  showRecordingControls?: boolean;
   onTogglePlay: () => void;
   onNextTrack: () => void;
   onSelectTrack: (index: number) => void;
@@ -74,6 +75,7 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
   recordingError,
   jamMic,
   jamBusy,
+  showRecordingControls = true,
   onTogglePlay,
   onNextTrack,
   onSelectTrack,
@@ -117,30 +119,32 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleRecord}
-            disabled={jamBusy}
-            aria-pressed={isRecording}
-            title="Live-Ausgang direkt aus dem Deck aufnehmen (WAV/Audio)"
-            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 tabular-nums disabled:opacity-40 disabled:cursor-not-allowed ${
-              isRecording
-                ? 'bg-[#E13B22] border-[#F4F4F0] text-[#F4F4F0]'
-                : 'bg-[#111110] border-[#2C2C2A] text-[#F4F4F0] hover:border-[#E13B22] hover:text-[#E13B22]'
-            }`}
-          >
-            {isRecording ? (
-              <>
-                <Square className="w-3 h-3 fill-current" strokeWidth={2} />
-                <span>REC {formatTime(recordingSec)}</span>
-              </>
-            ) : (
-              <>
-                <Circle className="w-3 h-3 fill-[#E13B22] text-[#E13B22]" strokeWidth={2} />
-                <span>REC</span>
-              </>
-            )}
-          </button>
+          {showRecordingControls && (
+            <button
+              type="button"
+              onClick={onToggleRecord}
+              disabled={jamBusy}
+              aria-pressed={isRecording}
+              title="Live-Ausgang direkt aus dem Deck aufnehmen (WAV/Audio)"
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 tabular-nums disabled:opacity-40 disabled:cursor-not-allowed ${
+                isRecording
+                  ? 'bg-[#E13B22] border-[#F4F4F0] text-[#F4F4F0]'
+                  : 'bg-[#111110] border-[#2C2C2A] text-[#F4F4F0] hover:border-[#E13B22] hover:text-[#E13B22]'
+              }`}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="w-3 h-3 fill-current" strokeWidth={2} />
+                  <span>REC {formatTime(recordingSec)}</span>
+                </>
+              ) : (
+                <>
+                  <Circle className="w-3 h-3 fill-[#E13B22] text-[#E13B22]" strokeWidth={2} />
+                  <span>REC</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -152,20 +156,22 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
           </button>
         </div>
 
-        <label className="mt-3 flex items-center gap-2 text-xs text-[#A8A8A0] cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={jamMic}
-            disabled={isRecording || jamBusy}
-            onChange={(event) => onChangeJamMic(event.target.checked)}
-            className="accent-[#E13B22] cursor-pointer"
-          />
-          <span>
-            JAM MIC · Mikrofon / Audiointerface zusätzlich aufnehmen (nur mit Freigabe)
-          </span>
-        </label>
+        {showRecordingControls && (
+          <label className="mt-3 flex items-center gap-2 text-xs text-[#A8A8A0] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={jamMic}
+              disabled={isRecording || jamBusy}
+              onChange={(event) => onChangeJamMic(event.target.checked)}
+              className="accent-[#E13B22] cursor-pointer"
+            />
+            <span>
+              JAM MIC · Mikrofon / Audiointerface zusätzlich aufnehmen (nur mit Freigabe)
+            </span>
+          </label>
+        )}
 
-        {recordingError && (
+        {showRecordingControls && recordingError && (
           <p
             role="alert"
             className="mt-2.5 px-2.5 py-1.5 text-[11px] border border-[#E13B22] bg-[#140A08] text-[#F4F4F0]"
@@ -174,7 +180,7 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
           </p>
         )}
 
-        {lastRecording && !isRecording && (
+        {showRecordingControls && lastRecording && !isRecording && (
           <div className="mt-2.5 px-3 py-2 border border-[#2C2C2A] bg-[#111110] flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-[11px] text-[#A8A8A0] tabular-nums">
               <span className="text-[#D98218] font-semibold">AUFNAHME</span>
