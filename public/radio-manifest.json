@@ -51,6 +51,17 @@
           "audioUrl": "/audio/berliner-technofreude-03.mp3",
           "toneSequence": [2, null, 8, 12, 20, null, 14, null, 2, 7, 21, 9, 4, null, 11, 25],
           "cue": "FM 124.0 · Transformatorhalle 04 · 132 BPM"
+        },
+        {
+          "id": "qwm-seejam-001",
+          "title": "Jam am See (Josh & Cavindra)",
+          "artist": "QuWantenMATThE // URL",
+          "bpm": 126,
+          "durationSec": 180,
+          "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
+          "audioUrl": "",
+          "toneSequence": [3, null, 7, 20, 4, 8, 13, 25, 3, 21, 10, 14, 2, 11, 22, 26],
+          "cue": "[ID] JAM AM SEE // JOSH · CAVINDRA"
         }
       ]
     },
@@ -100,6 +111,17 @@
           "audioUrl": "/audio/quwantenmatthe-schnittkante-03.mp3",
           "toneSequence": [1, 11, null, 16, 3, 12, 13, 27, 1, 10, 22, null, 6, 17, 18, 30],
           "cue": "FM 128.8 · Rasterbruch Monolith · 126 BPM"
+        },
+        {
+          "id": "qwm-hitme-001",
+          "title": "Hit-Me // Public-Löten",
+          "artist": "QuWantenMATThE // URL",
+          "bpm": 134,
+          "durationSec": 180,
+          "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+          "audioUrl": "",
+          "toneSequence": [1, 9, 13, 10, 2, 11, 16, 25, 1, 9, 15, 12, 5, 14, 18, 29],
+          "cue": "[ID] FREQUENZ HIT-ME // PUBLIC-LÖTEN AKTIV"
         }
       ]
     },

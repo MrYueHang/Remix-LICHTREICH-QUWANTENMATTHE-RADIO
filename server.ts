@@ -95,19 +95,24 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-function sanitizeToneSequence(rawSeq: unknown, fallbackChannelId: string): number[] {
-  const defaults: Record<string, number[]> = {
-    'berliner-technofreude': [3, 1, 7, 19, 3, 8, 20, 25, 3, 7, 13, 19, 4, 8, 21, 26],
+function sanitizeToneSequence(rawSeq: unknown, fallbackChannelId: string): (number | null)[] {
+  const defaults: Record<string, (number | null)[]> = {
+    'berliner-technofreude': [3, null, 7, 20, 4, 8, 13, 25, 3, 21, 10, 14, 2, 11, 22, 26],
     'quwantenmatthe-schnittkante': [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
-    'triphop-keller': [1, 5, 7, 20, 1, 13, 2, 8, 2, 22, 15, 7, 5, 14, 19, 26],
+    'triphop-keller': [1, null, 7, 20, 1, 13, null, 8, 2, 22, 15, null, 5, 14, 19, 26],
     'ska-hugo-bruch': [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
   };
   const fallback = defaults[fallbackChannelId] ?? defaults['quwantenmatthe-schnittkante'];
   if (!Array.isArray(rawSeq) || rawSeq.length === 0) return fallback;
 
-  const cleaned: number[] = [];
+  const cleaned: (number | null)[] = [];
   for (let i = 0; i < 16; i++) {
-    const val = Number(rawSeq[i % rawSeq.length]);
+    const rawVal = rawSeq[i % rawSeq.length];
+    if (rawVal === null || rawVal === undefined) {
+      cleaned.push(null);
+      continue;
+    }
+    const val = Number(rawVal);
     if (Number.isFinite(val)) {
       cleaned.push(Math.max(1, Math.min(30, Math.round(val))));
     } else {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Play, Sliders, Trash2, Volume2 } from 'lucide-react';
 import type { RadioChannel, UniversalRadioItem } from '../types/radio';
+import { resolveChannelForId } from '../utils/universalItemHelpers';
 
 interface UniversalItemInspectorProps {
   items: UniversalRadioItem[];
@@ -52,7 +53,7 @@ export const UniversalItemInspector: React.FC<UniversalItemInspectorProps> = ({
   };
 
   const channelInfo = selectedItem
-    ? channels.find((c) => c.id === selectedItem.soundSpec.channelId)
+    ? resolveChannelForId(channels, selectedItem.soundSpec.channelId)
     : null;
 
   return (
@@ -212,15 +213,19 @@ export const UniversalItemInspector: React.FC<UniversalItemInspectorProps> = ({
 
             <div>
               <span className="block text-[11px] font-semibold tracking-wider text-[#787872] mb-1.5">
-                16er-Kette (T01–T30)
+                16er-Kette (T01–T30 / — = Pause)
               </span>
               <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
                 {selectedItem.soundSpec.toneSequence.map((toneId, idx) => (
                   <div
                     key={idx}
-                    className="py-1 text-[10px] font-semibold text-center border border-[#2C2C2A] bg-[#141412] text-[#F4F4F0]"
+                    className={`py-1 text-[10px] font-semibold text-center border ${
+                      toneId !== null
+                        ? 'border-[#2C2C2A] bg-[#141412] text-[#F4F4F0]'
+                        : 'border-[#1E1E1C] bg-[#0A0A0A] text-[#52524E]'
+                    }`}
                   >
-                    T{String(toneId).padStart(2, '0')}
+                    {toneId !== null ? `T${String(toneId).padStart(2, '0')}` : '—'}
                   </div>
                 ))}
               </div>
@@ -255,36 +260,35 @@ export const UniversalItemInspector: React.FC<UniversalItemInspectorProps> = ({
               </div>
             )}
 
-            {selectedItem.lyricsPack.mode === 'kuno-lyrics' &&
-              selectedItem.lyricsPack.structuredLyrics && (
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-[11px] font-semibold tracking-wider text-[#787872]">
-                      Kuno-Lyrics
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyText(
-                          selectedItem.lyricsPack.structuredLyrics ?? '',
-                          'lyrics'
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-[11px] text-[#A8A8A0] hover:text-[#F4F4F0] cursor-pointer"
-                    >
-                      {copiedField === 'lyrics' ? (
-                        <Check className="w-3 h-3 text-[#E13B22]" strokeWidth={2} />
-                      ) : (
-                        <Copy className="w-3 h-3" strokeWidth={1.75} />
-                      )}
-                      <span>{copiedField === 'lyrics' ? 'Kopiert' : 'Lyrics kopieren'}</span>
-                    </button>
-                  </div>
-                  <pre className="p-3 text-xs text-[#F4F4F0] bg-[#0A0A0A] border border-[#242422] whitespace-pre-wrap leading-relaxed max-h-52 overflow-y-auto font-mono">
-                    {selectedItem.lyricsPack.structuredLyrics}
-                  </pre>
+            {selectedItem.lyricsPack.structuredLyrics?.trim() && (
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11px] font-semibold tracking-wider text-[#787872]">
+                    Kuno-Lyrics
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(
+                        selectedItem.lyricsPack.structuredLyrics ?? '',
+                        'lyrics'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] text-[#A8A8A0] hover:text-[#F4F4F0] cursor-pointer"
+                  >
+                    {copiedField === 'lyrics' ? (
+                      <Check className="w-3 h-3 text-[#E13B22]" strokeWidth={2} />
+                    ) : (
+                      <Copy className="w-3 h-3" strokeWidth={1.75} />
+                    )}
+                    <span>{copiedField === 'lyrics' ? 'Kopiert' : 'Lyrics kopieren'}</span>
+                  </button>
                 </div>
-              )}
+                <pre className="p-3 text-xs text-[#F4F4F0] bg-[#0A0A0A] border border-[#242422] whitespace-pre-wrap leading-relaxed max-h-52 overflow-y-auto font-mono">
+                  {selectedItem.lyricsPack.structuredLyrics}
+                </pre>
+              </div>
+            )}
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">

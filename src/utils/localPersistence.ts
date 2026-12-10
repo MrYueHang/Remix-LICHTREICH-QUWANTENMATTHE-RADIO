@@ -1,4 +1,5 @@
 import type { RadioTrack, UniversalRadioItem } from '../types/radio';
+import { DEFAULT_SEED_UNIVERSAL_ITEMS } from './universalItemHelpers';
 
 const LS_KEY = 'lichtreich_radio_deck_state_v1';
 const IDB_NAME = 'lichtreich_radio_media_v1';
@@ -12,12 +13,14 @@ export interface PersistedRadioState {
   uploadedTracksByChannel: Record<string, RadioTrack[]>;
   customCoverByChannel: Record<string, string>;
   universalItems?: UniversalRadioItem[];
+  dismissedSeedIds?: string[];
 }
 
 const EMPTY_STATE: PersistedRadioState = {
   uploadedTracksByChannel: {},
   customCoverByChannel: {},
-  universalItems: [],
+  universalItems: DEFAULT_SEED_UNIVERSAL_ITEMS,
+  dismissedSeedIds: [],
 };
 
 export function loadPersistedRadioState(): PersistedRadioState {
@@ -26,6 +29,12 @@ export function loadPersistedRadioState(): PersistedRadioState {
     const raw = window.localStorage.getItem(LS_KEY);
     if (!raw) return EMPTY_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedRadioState>;
+    const dismissed = new Set(Array.isArray(parsed.dismissedSeedIds) ? parsed.dismissedSeedIds : []);
+    const existingItems = Array.isArray(parsed.universalItems) ? parsed.universalItems : [];
+    const existingIds = new Set(existingItems.map((it) => it.id));
+    const missingSeeds = DEFAULT_SEED_UNIVERSAL_ITEMS.filter(
+      (seed) => !existingIds.has(seed.id) && !dismissed.has(seed.id)
+    );
     return {
       activeChannelId: parsed.activeChannelId,
       trackIndexByChannel: parsed.trackIndexByChannel ?? {},
@@ -33,7 +42,8 @@ export function loadPersistedRadioState(): PersistedRadioState {
       volume: typeof parsed.volume === 'number' ? parsed.volume : undefined,
       uploadedTracksByChannel: parsed.uploadedTracksByChannel ?? {},
       customCoverByChannel: parsed.customCoverByChannel ?? {},
-      universalItems: Array.isArray(parsed.universalItems) ? parsed.universalItems : [],
+      universalItems: [...missingSeeds, ...existingItems],
+      dismissedSeedIds: Array.from(dismissed),
     };
   } catch {
     return EMPTY_STATE;

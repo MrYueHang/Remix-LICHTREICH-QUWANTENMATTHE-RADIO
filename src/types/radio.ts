@@ -14,7 +14,7 @@ export interface UniversalRadioItem {
     channelId: string;
     bpm: number;
     styleTags: string[]; // z. B. ["dry berlin techno", "TR-909", "moog sub", "no pop vocals"]
-    toneSequence: number[]; // 16er-Kette aus T01..T30
+    toneSequence: (number | null)[]; // 16er-Kette aus T01..T30 oder null für Pause
     cutEdgeNote: string; // Wo liegt der Bruch / die Schnittkante?
   };
   lyricsPack: {

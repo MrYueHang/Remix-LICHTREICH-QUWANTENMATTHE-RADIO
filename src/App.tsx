@@ -29,6 +29,10 @@ import {
   type PersistedRadioState,
 } from './utils/localPersistence';
 import { isSpeechSupported, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+import {
+  DEFAULT_SEED_UNIVERSAL_ITEMS,
+  resolveChannelForId,
+} from './utils/universalItemHelpers';
 
 function cleanTitleFromFilename(filename: string): string {
   return (
@@ -95,20 +99,25 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
       : SEQUENCES_30[cIdx % SEQUENCES_30.length].steps;
     const rawTracks = Array.isArray(c.tracks) ? c.tracks : [];
 
-    const tracks: RadioTrack[] = rawTracks.map((t: Record<string, unknown>, idx: number) => ({
-      id: String(t.id ?? `${id}-${idx}`),
-      title: String(t.title ?? 'DRY KERN // 30-TON'),
-      artist: String(t.artist ?? 'MrYueHang × HerrQünstla'),
-      bpm: Number(t.bpm ?? 124),
-      durationSec: Number(t.durationSec ?? 180),
-      cover: String(t.cover ?? t.cover_url ?? defaultCover),
-      audioUrl: String(t.audioUrl ?? t.audio_url ?? ''),
-      toneSequence: Array.isArray(t.toneSequence)
-        ? (t.toneSequence as (number | null)[])
-        : channelSeq,
-      cue: t.cue ? String(t.cue) : undefined,
-      isUploaded: Boolean(t.isUploaded),
-    }));
+    const tracks: RadioTrack[] = rawTracks.map((t: Record<string, unknown>, idx: number) => {
+      const trackId = String(t.id ?? `${id}-${idx}`);
+      const matchedSeed = DEFAULT_SEED_UNIVERSAL_ITEMS.find((s) => s.id === trackId);
+      return {
+        id: trackId,
+        title: String(t.title ?? 'DRY KERN // 30-TON'),
+        artist: String(t.artist ?? 'MrYueHang × HerrQünstla'),
+        bpm: Number(t.bpm ?? 124),
+        durationSec: Number(t.durationSec ?? 180),
+        cover: String(t.cover ?? t.cover_url ?? defaultCover),
+        audioUrl: String(t.audioUrl ?? t.audio_url ?? ''),
+        toneSequence: Array.isArray(t.toneSequence)
+          ? (t.toneSequence as (number | null)[])
+          : channelSeq,
+        cue: t.cue ? String(t.cue) : undefined,
+        isUploaded: Boolean(t.isUploaded),
+        ...(matchedSeed ? { universalItem: matchedSeed } : {}),
+      };
+    });
 
     return {
       id,
@@ -343,7 +352,10 @@ export default function App() {
           ...normalized,
           channels: normalized.channels.map((ch) => {
             const customCover = stored.customCoverByChannel[ch.id];
-            const customTracks = stored.uploadedTracksByChannel[ch.id] ?? [];
+            const existingTrackIds = new Set(ch.tracks.map((tr) => tr.id));
+            const customTracks = (stored.uploadedTracksByChannel[ch.id] ?? []).filter(
+              (tr) => !existingTrackIds.has(tr.id)
+            );
             return {
               ...ch,
               defaultCover: customCover || ch.defaultCover,
@@ -734,7 +746,7 @@ export default function App() {
     (item: UniversalRadioItem, coverOverride?: string) => {
       if (!manifest) return;
       const targetChannel =
-        manifest.channels.find((c) => c.id === item.soundSpec.channelId) ??
+        resolveChannelForId(manifest.channels, item.soundSpec.channelId) ??
         activeChannel ??
         manifest.channels[0];
       if (!targetChannel) return;
@@ -846,6 +858,19 @@ export default function App() {
     [handleLoadUniversalItemIntoDeck]
   );
 
+  const handleImportJson = useCallback(
+    (item: UniversalRadioItem) => {
+      setSynthError(null);
+      setUniversalItems((prev) => [item, ...prev.filter((existing) => existing.id !== item.id)]);
+      setSelectedUniversalItemId(item.id);
+      if (item.lyricsPack.voiceEnabled) {
+        setTtsEnabled(true);
+      }
+      handleLoadUniversalItemIntoDeck(item);
+    },
+    [handleLoadUniversalItemIntoDeck]
+  );
+
   const handleApplySequenceToMatrix = useCallback(
     (item: UniversalRadioItem) => {
       if (!activeChannel || !activeTrack) return;
@@ -883,6 +908,7 @@ export default function App() {
 
   const handleDeleteUniversalItem = useCallback(
     (id: string) => {
+      const isSeed = DEFAULT_SEED_UNIVERSAL_ITEMS.some((s) => s.id === id);
       setUniversalItems((prev) => {
         const next = prev.filter((item) => item.id !== id);
         setSelectedUniversalItemId((curr) =>
@@ -896,9 +922,12 @@ export default function App() {
         for (const [chId, list] of Object.entries(prev.uploadedTracksByChannel)) {
           nextTracksByChannel[chId] = list.filter((t) => t.id !== id);
         }
+        const dismissed = new Set(prev.dismissedSeedIds ?? []);
+        if (isSeed) dismissed.add(id);
         return {
           ...prev,
           uploadedTracksByChannel: nextTracksByChannel,
+          dismissedSeedIds: Array.from(dismissed),
         };
       });
 
@@ -1074,6 +1103,7 @@ export default function App() {
               isSynthesizing={isSynthesizing}
               error={synthError}
               onSynthesize={handleSynthesize}
+              onImportJson={handleImportJson}
             />
           </div>
           <div className="lg:col-span-7">

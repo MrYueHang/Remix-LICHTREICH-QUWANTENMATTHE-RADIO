@@ -1,6 +1,24 @@
 import React, { useRef, useState } from 'react';
-import { FileText, Globe, Hash, Image as ImageIcon, Loader2, Radio, X } from 'lucide-react';
-import type { InputSourceKind, LyricMode, RadioChannel } from '../types/radio';
+import {
+  Braces,
+  FileText,
+  Globe,
+  Hash,
+  Image as ImageIcon,
+  Loader2,
+  Radio,
+  X,
+} from 'lucide-react';
+import type {
+  InputSourceKind,
+  LyricMode,
+  RadioChannel,
+  UniversalRadioItem,
+} from '../types/radio';
+import {
+  DEFAULT_SEED_UNIVERSAL_ITEMS,
+  parseAndNormalizeUniversalItemJson,
+} from '../utils/universalItemHelpers';
 
 export interface SynthesizeRequestPayload {
   kind: InputSourceKind;
@@ -14,19 +32,23 @@ export interface SynthesizeRequestPayload {
   imageDataUrl?: string;
 }
 
+type InputTabMode = InputSourceKind | 'json';
+
 interface UniversalInputSynthesizerProps {
   channels: RadioChannel[];
   activeChannelId: string;
   isSynthesizing: boolean;
   error: string | null;
   onSynthesize: (payload: SynthesizeRequestPayload) => Promise<void>;
+  onImportJson: (item: UniversalRadioItem) => void;
 }
 
-const SOURCE_TABS: { kind: InputSourceKind; label: string; icon: React.ReactNode }[] = [
+const SOURCE_TABS: { kind: InputTabMode; label: string; icon: React.ReactNode }[] = [
   { kind: 'photo', label: 'Foto', icon: <ImageIcon className="w-3.5 h-3.5" strokeWidth={1.75} /> },
   { kind: 'url', label: 'URL', icon: <Globe className="w-3.5 h-3.5" strokeWidth={1.75} /> },
-  { kind: 'notebook', label: 'Notebook', icon: <FileText className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+  { kind: 'notebook', label: 'Notiz', icon: <FileText className="w-3.5 h-3.5" strokeWidth={1.75} /> },
   { kind: 'topic', label: 'Thema', icon: <Hash className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+  { kind: 'json', label: 'JSON', icon: <Braces className="w-3.5 h-3.5" strokeWidth={1.75} /> },
 ];
 
 const LYRIC_MODES: { mode: LyricMode; label: string }[] = [
@@ -69,7 +91,6 @@ async function readImageFileForApi(file: File): Promise<{
     reader.readAsDataURL(file);
   });
 
-  // Downscale large photos to max 960px so Gemini upload and localStorage persistence stay fast
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -113,8 +134,9 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
   isSynthesizing,
   error,
   onSynthesize,
+  onImportJson,
 }) => {
-  const [kind, setKind] = useState<InputSourceKind>('topic');
+  const [kind, setKind] = useState<InputTabMode>('topic');
   const [lyricMode, setLyricMode] = useState<LyricMode>('cues');
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
   const [preferredChannelId, setPreferredChannelId] = useState<string>('auto');
@@ -123,6 +145,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
   const [topicRef, setTopicRef] = useState<string>('');
   const [notebookRef, setNotebookRef] = useState<string>('');
   const [notesContent, setNotesContent] = useState<string>('');
+  const [jsonInput, setJsonInput] = useState<string>('');
 
   const [photoName, setPhotoName] = useState<string>('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string>('');
@@ -167,8 +190,24 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
     e.preventDefault();
     setLocalValidationError(null);
 
+    if (kind === 'json') {
+      if (!jsonInput.trim()) {
+        setLocalValidationError('Bitte ein UniversalRadioItem-JSON einfügen.');
+        return;
+      }
+      try {
+        const parsedItem = parseAndNormalizeUniversalItemJson(jsonInput);
+        onImportJson(parsedItem);
+      } catch (err) {
+        setLocalValidationError(
+          err instanceof Error ? err.message : 'JSON konnte nicht eingelesen werden.'
+        );
+      }
+      return;
+    }
+
     let ref = '';
-    let content = notesContent.trim();
+    const content = notesContent.trim();
 
     if (kind === 'photo') {
       if (!photoBase64 || !photoMimeType) {
@@ -221,7 +260,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
         <h2 className="text-xs font-semibold tracking-wider text-[#F4F4F0]">
           Universal-Eingang
         </h2>
-        <span className="text-xs text-[#787872]">Foto · URL · Notebook · Thema</span>
+        <span className="text-xs text-[#787872]">Foto · URL · Notiz · Thema · JSON</span>
       </div>
 
       <form onSubmit={handleSubmit} className="p-4 space-y-4">
@@ -230,7 +269,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
           <span className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5">
             Quelle
           </span>
-          <div className="grid grid-cols-4 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
+          <div className="grid grid-cols-5 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
             {SOURCE_TABS.map((tab) => {
               const active = kind === tab.kind;
               return (
@@ -242,7 +281,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
                     setLocalValidationError(null);
                   }}
                   aria-pressed={active}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1 px-1.5 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-[#F4F4F0] text-[#0A0A0A]'
                       : 'bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:bg-[#191917]'
@@ -427,78 +466,126 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
           </div>
         )}
 
-        {/* LyricMode + Channel Target */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#1E1E1C]">
-          <div>
-            <span className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5">
-              Text / Lyric-Modus
-            </span>
-            <div className="grid grid-cols-3 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
-              {LYRIC_MODES.map((item) => {
-                const active = lyricMode === item.mode;
-                return (
-                  <button
-                    key={item.mode}
-                    type="button"
-                    onClick={() => setLyricMode(item.mode)}
-                    aria-pressed={active}
-                    className={`px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[#F4F4F0] text-[#0A0A0A]'
-                        : 'bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+        {kind === 'json' && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="universal-json-input" className="text-[11px] text-[#787872]">
+                UniversalRadioItem-JSON direkt einspeisen
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[0], null, 2));
+                    setLocalValidationError(null);
+                  }}
+                  className="px-2 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
+                >
+                  Jam am See
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[1], null, 2));
+                    setLocalValidationError(null);
+                  }}
+                  className="px-2 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
+                >
+                  hit-me
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="universal-json-input"
+              rows={6}
+              value={jsonInput}
+              onChange={(e) => setJsonInput(e.target.value)}
+              placeholder='{ "id": "qwm-...", "source": { ... }, "soundSpec": { ... }, "lyricsPack": { ... } }'
+              className="w-full px-3 py-2 text-xs font-mono bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] placeholder:text-[#52524E] focus:outline-none focus:border-[#F4F4F0] resize-y"
+            />
+          </div>
+        )}
+
+        {/* LyricMode + Channel Target (hidden in direct JSON mode) */}
+        {kind !== 'json' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#1E1E1C]">
+            <div>
+              <span className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5">
+                Text / Lyric-Modus
+              </span>
+              <div className="grid grid-cols-3 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
+                {LYRIC_MODES.map((item) => {
+                  const active = lyricMode === item.mode;
+                  return (
+                    <button
+                      key={item.mode}
+                      type="button"
+                      onClick={() => setLyricMode(item.mode)}
+                      aria-pressed={active}
+                      className={`px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[#F4F4F0] text-[#0A0A0A]'
+                          : 'bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="universal-channel-select"
+                className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5"
+              >
+                Ziel-Kanal
+              </label>
+              <select
+                id="universal-channel-select"
+                value={preferredChannelId}
+                onChange={(e) => setPreferredChannelId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] focus:outline-none focus:border-[#F4F4F0]"
+              >
+                <option value="auto">Auto (Frequenz wählen)</option>
+                <option value={activeChannelId}>
+                  Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'FM'})
+                </option>
+                {channels.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.band} {ch.frequency} — {ch.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
-
-          <div>
-            <label
-              htmlFor="universal-channel-select"
-              className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5"
-            >
-              Ziel-Kanal
-            </label>
-            <select
-              id="universal-channel-select"
-              value={preferredChannelId}
-              onChange={(e) => setPreferredChannelId(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] focus:outline-none focus:border-[#F4F4F0]"
-            >
-              <option value="auto">Auto (Frequenz wählen)</option>
-              <option value={activeChannelId}>
-                Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'FM'})
-              </option>
-              {channels.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.band} {ch.frequency} — {ch.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        )}
 
         {/* Voice toggle + Submit */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label
-            className={`inline-flex items-center gap-2 text-xs select-none ${
-              lyricMode === 'off'
-                ? 'text-[#52524E] cursor-not-allowed'
-                : 'text-[#A8A8A0] cursor-pointer'
-            }`}
-          >
-            <input
-              type="checkbox"
-              disabled={lyricMode === 'off'}
-              checked={lyricMode !== 'off' && voiceEnabled}
-              onChange={(e) => setVoiceEnabled(e.target.checked)}
-              className="accent-[#E13B22]"
-            />
-            <span>Voice-Cue bei Einspeisung</span>
-          </label>
+          {kind !== 'json' ? (
+            <label
+              className={`inline-flex items-center gap-2 text-xs select-none ${
+                lyricMode === 'off'
+                  ? 'text-[#52524E] cursor-not-allowed'
+                  : 'text-[#A8A8A0] cursor-pointer'
+              }`}
+            >
+              <input
+                type="checkbox"
+                disabled={lyricMode === 'off'}
+                checked={lyricMode !== 'off' && voiceEnabled}
+                onChange={(e) => setVoiceEnabled(e.target.checked)}
+                className="accent-[#E13B22]"
+              />
+              <span>Voice-Cue bei Einspeisung</span>
+            </label>
+          ) : (
+            <span className="text-[11px] text-[#787872]">
+              Direkt-Import ohne API-Aufruf
+            </span>
+          )}
 
           <button
             type="submit"
@@ -509,6 +596,11 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
                 <span>Synthetisiere Signal…</span>
+              </>
+            ) : kind === 'json' ? (
+              <>
+                <Braces className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>JSON einspeisen</span>
               </>
             ) : (
               <>
