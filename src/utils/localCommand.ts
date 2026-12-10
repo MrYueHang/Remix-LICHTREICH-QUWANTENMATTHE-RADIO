@@ -1,7 +1,8 @@
 // Deterministic local.neutral command boundary. No network, eval or publication.
 export type LocalCommand =
   | { kind: 'mode'; mode: 'listen' | 'jam' | 'produce' }
-  | { kind: 'volume' | 'crossfader'; value: number }
+  | { kind: 'volume'; value: number }
+  | { kind: 'crossfader'; value: number }
   | { kind: 'bpm'; deck: 'A' | 'B'; value: number }
   | { kind: 'transition'; deck: 'A' | 'B'; bars: 2 | 4 | 8; style: 'blend' | 'bass-swap' | 'filter-drop' }
   | { kind: 'cancel-transition' }
