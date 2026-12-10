@@ -1,0 +1,464 @@
+import 'dotenv/config';
+import express, { type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+
+const PORT = Number(process.env.PORT || 3000);
+const isProduction = process.env.NODE_ENV === 'production';
+
+const VALID_KINDS = new Set(['photo', 'url', 'notebook', 'topic']);
+const VALID_LYRIC_MODES = new Set(['off', 'cues', 'kuno-lyrics']);
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+const CHANNEL_CATALOG = [
+  {
+    id: 'berliner-technofreude',
+    frequency: 'FM 124.0',
+    name: 'BERLINER TECHNOFREUDE',
+    bpmRange: '120–138',
+    profile: 'Trockener Berliner Techno, Betonhalle, 909-Raster, Moog-Sub, minimale Modulation.',
+  },
+  {
+    id: 'quwantenmatthe-schnittkante',
+    frequency: 'FM 128.8',
+    name: 'QUWANTENMATTHE SCHNITTKANTE',
+    bpmRange: '124–136',
+    profile: 'Schnittkante, Reibung, Rasterbruch, asymmetrische Transienten, QuWantenMATThE.',
+  },
+  {
+    id: 'triphop-keller',
+    frequency: 'FM 085.0',
+    name: 'TRIP-HOP KELLER',
+    bpmRange: '78–96',
+    profile: 'Tiefer Sub-Anker, Untergeschoss, Dub-Raum, Silbergelatine, reduzierte Schläge.',
+  },
+  {
+    id: 'ska-hugo-bruch',
+    frequency: 'FM 128.4',
+    name: 'SKA-HUGO BRUCH',
+    bpmRange: '134–152',
+    profile: 'Vorwärtsdrang, hart & klar, Offbeat-Bruch, Blech-Transienten, schnelle Kante.',
+  },
+];
+
+const VALID_CHANNEL_IDS = new Set(CHANNEL_CATALOG.map((c) => c.id));
+
+const TONE_BANK_GUIDE = `
+30-TON-BANK (T01..T30, verwende ausschließlich Ganzzahlen 1..30):
+- 1..6 (CORE): Tiefer Sub-Anker (45..65 Hz, Sinus/Dreieck)
+- 7..12 (GRID): Trockene Raster-Klicks & Transienten (920..2250 Hz)
+- 13..18 (SHEAR): Schnittkanten- & Reibungstöne (146..370 Hz Sawtooth/Square)
+- 19..24 (PULSE): Treibende Mittel-Impulse (110..220 Hz)
+- 25..30 (CUE): Trockene Sender-/Signal-Marks (523..1318 Hz)
+`.trim();
+
+function isBlockedPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+  }
+  return false;
+}
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error('MISSING_GEMINI_API_KEY');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function sanitizeToneSequence(rawSeq: unknown, fallbackChannelId: string): number[] {
+  const defaults: Record<string, number[]> = {
+    'berliner-technofreude': [3, 1, 7, 19, 3, 8, 20, 25, 3, 7, 13, 19, 4, 8, 21, 26],
+    'quwantenmatthe-schnittkante': [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
+    'triphop-keller': [1, 5, 7, 20, 1, 13, 2, 8, 2, 22, 15, 7, 5, 14, 19, 26],
+    'ska-hugo-bruch': [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
+  };
+  const fallback = defaults[fallbackChannelId] ?? defaults['quwantenmatthe-schnittkante'];
+  if (!Array.isArray(rawSeq) || rawSeq.length === 0) return fallback;
+
+  const cleaned: number[] = [];
+  for (let i = 0; i < 16; i++) {
+    const val = Number(rawSeq[i % rawSeq.length]);
+    if (Number.isFinite(val)) {
+      cleaned.push(Math.max(1, Math.min(30, Math.round(val))));
+    } else {
+      cleaned.push(fallback[i]);
+    }
+  }
+  return cleaned;
+}
+
+const UNIVERSAL_ITEM_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    source: {
+      type: Type.OBJECT,
+      properties: {
+        extractedEssence: {
+          type: Type.STRING,
+          description: '1 bis 2 harte, präzise Sätze auf Deutsch, worum es wirklich geht. Keine Floskeln.',
+        },
+      },
+      required: ['extractedEssence'],
+    },
+    soundSpec: {
+      type: Type.OBJECT,
+      properties: {
+        channelId: {
+          type: Type.STRING,
+          description:
+            'Eine der vier Kanal-IDs: berliner-technofreude, quwantenmatthe-schnittkante, triphop-keller, ska-hugo-bruch.',
+        },
+        bpm: {
+          type: Type.INTEGER,
+          description: 'Passende BPM Zahl zwischen 60 und 180.',
+        },
+        styleTags: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: '4 bis 6 präzise englische/deutsche Audio-Style-Tags wie dry berlin techno, TR-909, moog sub, no pop vocals.',
+        },
+        toneSequence: {
+          type: Type.ARRAY,
+          items: { type: Type.INTEGER },
+          description: 'Exakt 16 Ganzzahlen von 1 bis 30 aus T01..T30.',
+        },
+        cutEdgeNote: {
+          type: Type.STRING,
+          description: '1 bis 2 klare Sätze auf Deutsch: Wo liegt der Bruch / die Schnittkante im Sound und Thema?',
+        },
+      },
+      required: ['channelId', 'bpm', 'styleTags', 'toneSequence', 'cutEdgeNote'],
+    },
+    lyricsPack: {
+      type: Type.OBJECT,
+      properties: {
+        cues: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: '2 bis 4 ultrakurze Funk-Marks (z. B. FM 128.8 · SCHNITTKANTE AKTIV). Leer bei mode=off.',
+        },
+        structuredLyrics: {
+          type: Type.STRING,
+          description: 'Strukturierte Lyrics mit Sektionen wie [Intro], [Verse 1], [Break], [Outro]. Nur gefüllt bei mode=kuno-lyrics, sonst leerer String.',
+        },
+        generatorPrompt: {
+          type: Type.STRING,
+          description: 'Kompakter Style-Prompt für Kuno/Suno/Audio-Tools (max 220 Zeichen, kommasepariert).',
+        },
+      },
+      required: ['cues', 'structuredLyrics', 'generatorPrompt'],
+    },
+  },
+  required: ['source', 'soundSpec', 'lyricsPack'],
+};
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '15mb' }));
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/api/synthesize-radio-item', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        kind?: string;
+        ref?: string;
+        content?: string;
+        lyricMode?: string;
+        voiceEnabled?: boolean;
+        preferredChannelId?: string;
+        imageBase64?: string;
+        imageMimeType?: string;
+      };
+
+      const kind = typeof body.kind === 'string' ? body.kind.trim() : '';
+      const lyricMode = typeof body.lyricMode === 'string' ? body.lyricMode.trim() : 'cues';
+      const ref = typeof body.ref === 'string' ? body.ref.trim() : '';
+      const content = typeof body.content === 'string' ? body.content.trim() : '';
+      const voiceEnabled = Boolean(body.voiceEnabled);
+      const preferredChannelId =
+        typeof body.preferredChannelId === 'string' && VALID_CHANNEL_IDS.has(body.preferredChannelId)
+          ? body.preferredChannelId
+          : 'auto';
+
+      if (!VALID_KINDS.has(kind)) {
+        res.status(400).json({ error: 'Ungültiger Quelltyp (photo, url, notebook oder topic erwartet).' });
+        return;
+      }
+
+      if (!VALID_LYRIC_MODES.has(lyricMode)) {
+        res.status(400).json({ error: 'Ungültiger Lyric-Modus (off, cues oder kuno-lyrics erwartet).' });
+        return;
+      }
+
+      if (!ref && kind !== 'notebook') {
+        res.status(400).json({ error: 'Bitte Referenz, URL, Datei oder Stichwort angeben.' });
+        return;
+      }
+
+      if (kind === 'url') {
+        let parsed: URL;
+        try {
+          parsed = new URL(ref);
+        } catch {
+          res.status(400).json({ error: 'Bitte eine gültige http(s)-URL eingeben.' });
+          return;
+        }
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || isBlockedPrivateHost(parsed.hostname)) {
+          res.status(400).json({ error: 'Diese URL ist für die Analyse nicht zulässig.' });
+          return;
+        }
+      }
+
+      if (kind === 'photo') {
+        if (
+          typeof body.imageBase64 !== 'string' ||
+          !body.imageBase64 ||
+          typeof body.imageMimeType !== 'string' ||
+          !ALLOWED_IMAGE_MIME_TYPES.has(body.imageMimeType)
+        ) {
+          res.status(400).json({ error: 'Bitte ein gültiges Bild (JPG, PNG, WEBP oder GIF) hochladen.' });
+          return;
+        }
+      }
+
+      const ai = getGeminiClient();
+
+      let urlExtractedSummary = '';
+      if (kind === 'url') {
+        const urlPrompt = `Analysiere die Seite unter ${ref}. Fasse in 4 bis 6 präzisen deutschen Sätzen zusammen, worum es inhaltlich geht, welche Ästhetik/Spannung/Kernaussage dort steckt und welche Begriffe zentral sind. Keine Floskeln.`;
+        const urlResponse = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: urlPrompt,
+          config: {
+            tools: [{ urlContext: {} }],
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        urlExtractedSummary = (urlResponse.text || '').trim();
+      }
+
+      const channelInstruction =
+        preferredChannelId === 'auto'
+          ? 'Wähle den am besten passenden Kanal aus den 4 verfügbaren Kanälen.'
+          : `Nutze zwingend channelId="${preferredChannelId}" und richte BPM, Style-Tags und Sequenz exakt daran aus.`;
+
+      const lyricInstruction =
+        lyricMode === 'off'
+          ? 'lyricMode ist "off": cues muss ein leeres Array [] sein und structuredLyrics muss ein leerer String "" sein. Rein instrumentaler Fokus.'
+          : lyricMode === 'cues'
+          ? 'lyricMode ist "cues": Erzeuge 2 bis 4 ultrakurze Funk-Marks in cues (je max. 6 Wörter, deutsch, trocken, ohne Pop-Kitsch). structuredLyrics muss ein leerer String "" sein.'
+          : 'lyricMode ist "kuno-lyrics": Erzeuge 2 bis 3 ultrakurze Funk-Marks in cues UND fülle structuredLyrics mit prägnanten, trockenen deutschen Underground-Lyrics in Sektionen ([Intro], [Verse 1], [Break], [Verse 2], [Outro]) passend für Kuno/Suno.';
+
+      const systemInstruction = `
+Du bist der Signal-Kurator von "LICHTREICH // QUWANTENMATTHE RADIO", einem konstruktivistischen Bauhaus-Underground-Sender.
+Deine Sprache ist direkt, trocken, präzise, ohne Pop-Kitsch, ohne Werbefloskeln.
+
+Verfügbare Kanäle:
+${CHANNEL_CATALOG.map(
+  (c) => `- ${c.id} (${c.frequency}, ${c.name}, ${c.bpmRange} BPM): ${c.profile}`
+).join('\n')}
+
+${TONE_BANK_GUIDE}
+
+Regeln:
+1. ${channelInstruction}
+2. ${lyricInstruction}
+3. toneSequence muss exakt 16 Ganzzahlen zwischen 1 und 30 enthalten, rhythmisch sinnvoll für das gewählte BPM-Profil (z.B. CORE auf 1/9, GRID auf Offbeats, SHEAR an der Schnittkante, CUE am Taktende).
+4. generatorPrompt soll ein kompakter, sofort nutzbarer Style-Prompt für Kuno/Suno/Audio-Tools sein (z. B. "dry berlin techno, 130 bpm, TR-909 kick, moog sub, metallic clicks, no pop vocals").
+`.trim();
+
+      const textContextLines = [
+        `Quelltyp: ${kind}`,
+        `Referenz: ${ref || 'Notebook-Notiz'}`,
+      ];
+      if (urlExtractedSummary) {
+        textContextLines.push(`Extrahierter URL-Inhalt:\n${urlExtractedSummary}`);
+      }
+      if (content) {
+        textContextLines.push(`Inhalt / Notizen:\n${content.slice(0, 12000)}`);
+      }
+      if (kind === 'photo') {
+        textContextLines.push('Analysiere das beigefügte Bild visuell, atmosphärisch und strukturell.');
+      }
+
+      const parts: Array<
+        | { text: string }
+        | { inlineData: { mimeType: string; data: string } }
+      > = [];
+
+      if (kind === 'photo' && body.imageBase64 && body.imageMimeType) {
+        parts.push({
+          inlineData: {
+            mimeType: body.imageMimeType,
+            data: body.imageBase64,
+          },
+        });
+      }
+      parts.push({ text: textContextLines.join('\n\n') });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: { parts },
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: UNIVERSAL_ITEM_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+
+      const rawText = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(rawText) as {
+        source?: { extractedEssence?: string };
+        soundSpec?: {
+          channelId?: string;
+          bpm?: number;
+          styleTags?: string[];
+          toneSequence?: number[];
+          cutEdgeNote?: string;
+        };
+        lyricsPack?: {
+          cues?: string[];
+          structuredLyrics?: string;
+          generatorPrompt?: string;
+        };
+      };
+
+      const resolvedChannelId =
+        preferredChannelId !== 'auto'
+          ? preferredChannelId
+          : parsed.soundSpec?.channelId && VALID_CHANNEL_IDS.has(parsed.soundSpec.channelId)
+          ? parsed.soundSpec.channelId
+          : 'quwantenmatthe-schnittkante';
+
+      const bpmRaw = Number(parsed.soundSpec?.bpm ?? 128);
+      const bpm = Number.isFinite(bpmRaw) ? Math.max(60, Math.min(180, Math.round(bpmRaw))) : 128;
+
+      const styleTags = Array.isArray(parsed.soundSpec?.styleTags)
+        ? parsed.soundSpec!.styleTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 8)
+        : ['dry berlin techno', '30-ton-kern', 'no pop vocals'];
+
+      const toneSequence = sanitizeToneSequence(parsed.soundSpec?.toneSequence, resolvedChannelId);
+
+      const cues =
+        lyricMode === 'off'
+          ? []
+          : Array.isArray(parsed.lyricsPack?.cues)
+          ? parsed.lyricsPack!.cues.map((c) => String(c).trim()).filter(Boolean).slice(0, 6)
+          : [];
+
+      const structuredLyricsRaw = String(parsed.lyricsPack?.structuredLyrics ?? '').trim();
+
+      const item = {
+        id: `uri-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        source: {
+          kind,
+          ref: ref || 'Notebook-Einspeisung',
+          extractedEssence:
+            String(parsed.source?.extractedEssence ?? '').trim() ||
+            'Verdichtetes Signal ohne Begleittext.',
+        },
+        soundSpec: {
+          channelId: resolvedChannelId,
+          bpm,
+          styleTags,
+          toneSequence,
+          cutEdgeNote:
+            String(parsed.soundSpec?.cutEdgeNote ?? '').trim() ||
+            'Schnittkante zwischen trockenem Sub-Anker und harter Raster-Reibung.',
+        },
+        lyricsPack: {
+          mode: lyricMode,
+          voiceEnabled: lyricMode === 'off' ? false : voiceEnabled,
+          cues,
+          ...(lyricMode === 'kuno-lyrics' && structuredLyricsRaw
+            ? { structuredLyrics: structuredLyricsRaw }
+            : {}),
+          generatorPrompt:
+            String(parsed.lyricsPack?.generatorPrompt ?? '').trim() ||
+            `${styleTags.join(', ')}, ${bpm} bpm`,
+        },
+      };
+
+      res.json({ item });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unbekannter Serverfehler';
+      if (message === 'MISSING_GEMINI_API_KEY') {
+        res.status(503).json({
+          error: 'GEMINI_API_KEY ist nicht konfiguriert. Bitte im Secrets-Panel hinterlegen.',
+        });
+        return;
+      }
+      if (message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')) {
+        res.status(403).json({
+          error: 'Gemini API-Schlüssel ungültig oder nicht berechtigt. Bitte Settings > Secrets prüfen.',
+        });
+        return;
+      }
+      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+        res.status(429).json({
+          error: 'Gemini API-Kontingent erschöpft. Bitte später erneut versuchen.',
+        });
+        return;
+      }
+      console.error('Synthesis error:', err);
+      res.status(500).json({ error: `Signal-Synthese fehlgeschlagen: ${message}` });
+    }
+  });
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`LICHTREICH Radio Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+void startServer();

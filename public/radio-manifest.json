@@ -1,0 +1,205 @@
+{
+  "stationTitle": "LICHTREICH // QUWANTENMATTHE RADIO",
+  "stationTagline": "30-TON-BANK · T01–T30 · NO VOICE BY DEFAULT",
+  "version": "1.2.0",
+  "defaultCrossfadeSec": 3.5,
+  "defaultChannel": "berliner-technofreude",
+  "channels": [
+    {
+      "id": "berliner-technofreude",
+      "frequency": "124.0",
+      "band": "FM",
+      "name": "BERLINER TECHNOFREUDE",
+      "shortLabel": "FM 124.0 BERLINER TECHNOFREUDE",
+      "statusTag": "ON AIR",
+      "vibe": "BERLINER TECHNOFREUDE · TROCKEN",
+      "voiceEnabled": false,
+      "pulseProfile": "techno",
+      "toneSequence": [3, null, 7, null, 19, null, 8, 25, 3, null, 7, 13, 20, null, 8, null],
+      "stationCue": "FM 124.0 — Berliner Technofreude. Trockener 30-Ton-Kern, 124 BPM.",
+      "defaultCover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
+      "tracks": [
+        {
+          "id": "bt-01",
+          "title": "Betonring Modulation I",
+          "artist": "MrYueHang × HerrQünstla",
+          "bpm": 124,
+          "durationSec": 216,
+          "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
+          "audioUrl": "/audio/berliner-technofreude-01.mp3",
+          "toneSequence": [3, null, 7, null, 19, null, 8, 25, 3, null, 7, 13, 20, null, 8, null],
+          "cue": "FM 124.0 · Betonring Modulation I · 124 BPM"
+        },
+        {
+          "id": "bt-02",
+          "title": "Kaltstart Ostkreuz",
+          "artist": "QuWantenMATThE",
+          "bpm": 134,
+          "durationSec": 244,
+          "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
+          "audioUrl": "/audio/berliner-technofreude-02.mp3",
+          "toneSequence": [1, 7, 19, 8, 2, null, 9, 13, 1, 7, 21, 10, 3, 15, 8, 26],
+          "cue": "FM 124.0 · Kaltstart Ostkreuz · 134 BPM"
+        },
+        {
+          "id": "bt-03",
+          "title": "Transformatorhalle 04",
+          "artist": "QuWantenMATThE",
+          "bpm": 132,
+          "durationSec": 198,
+          "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
+          "audioUrl": "/audio/berliner-technofreude-03.mp3",
+          "toneSequence": [2, null, 8, 12, 20, null, 14, null, 2, 7, 21, 9, 4, null, 11, 25],
+          "cue": "FM 124.0 · Transformatorhalle 04 · 132 BPM"
+        }
+      ]
+    },
+    {
+      "id": "quwantenmatthe-schnittkante",
+      "frequency": "128.8",
+      "band": "FM",
+      "name": "QUWANTENMATTHE SCHNITTKANTE",
+      "shortLabel": "FM 128.8 QUWANTENMATTHE SCHNITTKANTE",
+      "statusTag": "SCHNITTKANTE AKTIV",
+      "vibe": "SCHNITTKANTE · REIBUNG",
+      "voiceEnabled": false,
+      "pulseProfile": "schnittkante",
+      "toneSequence": [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
+      "stationCue": "FM 128.8 — QuWantenMATThE Schnittkante aktiv. Reibung & Raster.",
+      "defaultCover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+      "tracks": [
+        {
+          "id": "qs-01",
+          "title": "DRY KERN // SCHNITTKANTE",
+          "artist": "MrYueHang × HerrQünstla",
+          "bpm": 130,
+          "durationSec": 228,
+          "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+          "audioUrl": "/audio/quwantenmatthe-schnittkante-01.mp3",
+          "toneSequence": [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
+          "cue": "FM 128.8 · DRY KERN // SCHNITTKANTE · 130 BPM"
+        },
+        {
+          "id": "qs-02",
+          "title": "Nullpunktwelle (Rohfassung)",
+          "artist": "QuWantenMATThE",
+          "bpm": 128,
+          "durationSec": 205,
+          "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+          "audioUrl": "/audio/quwantenmatthe-schnittkante-02.mp3",
+          "toneSequence": [4, null, 14, 11, 6, 10, 17, null, 4, 12, 15, 9, 5, 18, null, 29],
+          "cue": "FM 128.8 · Nullpunktwelle (Rohfassung) · 128 BPM"
+        },
+        {
+          "id": "qs-03",
+          "title": "Rasterbruch Monolith",
+          "artist": "QuWantenMATThE",
+          "bpm": 126,
+          "durationSec": 236,
+          "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+          "audioUrl": "/audio/quwantenmatthe-schnittkante-03.mp3",
+          "toneSequence": [1, 11, null, 16, 3, 12, 13, 27, 1, 10, 22, null, 6, 17, 18, 30],
+          "cue": "FM 128.8 · Rasterbruch Monolith · 126 BPM"
+        }
+      ]
+    },
+    {
+      "id": "triphop-keller",
+      "frequency": "085.0",
+      "band": "FM",
+      "name": "TRIP-HOP KELLER",
+      "shortLabel": "FM 085.0 TRIP-HOP KELLER",
+      "statusTag": "ON AIR",
+      "vibe": "TRIP-HOP KELLER · TIEF",
+      "voiceEnabled": false,
+      "pulseProfile": "triphop",
+      "toneSequence": [1, null, null, 7, 20, null, 13, null, 2, null, 8, null, 22, 15, null, 26],
+      "stationCue": "FM 085.0 — Trip-Hop Keller. Tiefer Sub-Anker im Untergeschoss.",
+      "defaultCover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
+      "tracks": [
+        {
+          "id": "tk-01",
+          "title": "Schachtlicht Untergeschoss",
+          "artist": "QuWantenMATThE",
+          "bpm": 85,
+          "durationSec": 252,
+          "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
+          "audioUrl": "/audio/triphop-keller-01.mp3",
+          "toneSequence": [1, null, null, 7, 20, null, 13, null, 2, null, 8, null, 22, 15, null, 26],
+          "cue": "FM 085.0 · Schachtlicht Untergeschoss · 85 BPM"
+        },
+        {
+          "id": "tk-02",
+          "title": "Silbergelatine Dub",
+          "artist": "QuWantenMATThE",
+          "bpm": 82,
+          "durationSec": 268,
+          "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
+          "audioUrl": "/audio/triphop-keller-02.mp3",
+          "toneSequence": [5, null, 7, null, 19, null, null, 14, 1, null, 10, null, 21, null, 16, 25],
+          "cue": "FM 085.0 · Silbergelatine Dub · 82 BPM"
+        },
+        {
+          "id": "tk-03",
+          "title": "Feuchte Wände, Leises Band",
+          "artist": "QuWantenMATThE",
+          "bpm": 88,
+          "durationSec": 230,
+          "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
+          "audioUrl": "/audio/triphop-keller-03.mp3",
+          "toneSequence": [2, null, null, 12, 20, null, 15, null, 5, null, 7, null, 23, null, 13, 27],
+          "cue": "FM 085.0 · Feuchte Wände, Leises Band · 88 BPM"
+        }
+      ]
+    },
+    {
+      "id": "ska-hugo-bruch",
+      "frequency": "128.4",
+      "band": "FM",
+      "name": "SKA-HUGO BRUCH",
+      "shortLabel": "FM 128.4 SKA-HUGO BRUCH",
+      "statusTag": "ON AIR",
+      "vibe": "VORWÄRTSDRANG · HART & KLAR",
+      "voiceEnabled": false,
+      "pulseProfile": "skabruch",
+      "toneSequence": [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
+      "stationCue": "FM 128.4 — Ska-Hugo Bruch. Vorwärtsdrang, hart & klar.",
+      "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+      "tracks": [
+        {
+          "id": "sh-01",
+          "title": "Vorwärtsdrang 145",
+          "artist": "QuWantenMATThE",
+          "bpm": 145,
+          "durationSec": 184,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "/audio/ska-hugo-bruch-01.mp3",
+          "toneSequence": [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
+          "cue": "FM 128.4 · Vorwärtsdrang 145 · 145 BPM"
+        },
+        {
+          "id": "sh-02",
+          "title": "Blech über Spree",
+          "artist": "QuWantenMATThE",
+          "bpm": 138,
+          "durationSec": 196,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "/audio/ska-hugo-bruch-02.mp3",
+          "toneSequence": [3, null, 22, 9, 4, null, 24, 11, 3, 8, 23, null, 6, 17, 28, null],
+          "cue": "FM 128.4 · Blech über Spree · 138 BPM"
+        },
+        {
+          "id": "sh-03",
+          "title": "Hugo schaltet um",
+          "artist": "QuWantenMATThE",
+          "bpm": 146,
+          "durationSec": 175,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "/audio/ska-hugo-bruch-03.mp3",
+          "toneSequence": [6, 11, 18, 10, 5, 12, 24, 9, 6, 11, 17, 10, 5, 23, 29, 30],
+          "cue": "FM 128.4 · Hugo schaltet um · 146 BPM"
+        }
+      ]
+    }
+  ]
+}

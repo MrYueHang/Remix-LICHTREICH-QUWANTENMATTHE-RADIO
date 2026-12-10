@@ -1,0 +1,8 @@
+{
+  "name": "Remix LICHTREICH // QUWANTENMATTHE RADIO",
+  "description": "Konstruktivistisches Bauhaus-Terminal Web-Audio-Deck für QuWantenMATThE Radio-Kanäle mit Web-Audio-Crossfade, Station-ID-Ticker und Drag-and-Drop-Upload.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

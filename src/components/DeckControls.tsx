@@ -1,0 +1,274 @@
+import React from 'react';
+import { Pause, Play, SkipForward } from 'lucide-react';
+import type { RadioTrack, SignalSourceMode } from '../types/radio';
+
+interface DeckControlsProps {
+  tracks: RadioTrack[];
+  activeTrackIndex: number;
+  isPlaying: boolean;
+  isLoading: boolean;
+  signalMode: SignalSourceMode;
+  currentTimeSec: number;
+  durationSec: number;
+  bpm: number;
+  crossfadeSec: number;
+  volume: number;
+  onTogglePlay: () => void;
+  onNextTrack: () => void;
+  onSelectTrack: (index: number) => void;
+  onSeek: (targetSec: number) => void;
+  onChangeBpm: (bpm: number) => void;
+  onChangeCrossfade: (sec: number) => void;
+  onChangeVolume: (vol: number) => void;
+}
+
+function formatTime(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const mins = Math.floor(safe / 60);
+  const rem = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+export const DeckControls: React.FC<DeckControlsProps> = ({
+  tracks,
+  activeTrackIndex,
+  isPlaying,
+  isLoading,
+  signalMode,
+  currentTimeSec,
+  durationSec,
+  bpm,
+  crossfadeSec,
+  volume,
+  onTogglePlay,
+  onNextTrack,
+  onSelectTrack,
+  onSeek,
+  onChangeBpm,
+  onChangeCrossfade,
+  onChangeVolume,
+}) => {
+  const activeTrack = tracks[activeTrackIndex] ?? null;
+  const effectiveDuration = durationSec > 0 ? durationSec : activeTrack?.durationSec ?? 180;
+
+  return (
+    <div className="divide-y divide-[#242422]">
+      {/* Transport + Scrubber */}
+      <section aria-label="Deck-Transport" className="p-4 bg-[#0A0A0A]">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold tracking-wider border transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+              isPlaying
+                ? 'bg-[#E13B22] border-[#E13B22] text-[#F4F4F0] hover:bg-[#c7321b]'
+                : 'bg-[#F4F4F0] border-[#F4F4F0] text-[#0A0A0A] hover:bg-[#dcdcda]'
+            }`}
+          >
+            {isPlaying ? (
+              <>
+                <Pause className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>Stop</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>{isLoading ? 'Lädt…' : 'Start'}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onNextTrack}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold tracking-wider border border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:bg-[#F4F4F0] hover:text-[#0A0A0A] transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>Next</span>
+            <SkipForward className="w-3.5 h-3.5" strokeWidth={2} />
+          </button>
+        </div>
+
+        {/* Scrubber */}
+        <div className="mt-4">
+          <div className="flex items-center justify-between text-xs text-[#A8A8A0] mb-1.5">
+            <span>
+              {formatTime(currentTimeSec)} / {formatTime(effectiveDuration)}
+            </span>
+            <span
+              className={
+                signalMode === 'synth-pulse'
+                  ? 'text-[#D98218]'
+                  : signalMode === 'audio'
+                  ? 'text-[#F4F4F0]'
+                  : 'text-[#787872]'
+              }
+            >
+              {signalMode === 'synth-pulse'
+                ? '30-Ton Sequenzer'
+                : signalMode === 'audio'
+                ? 'Audio aktiv'
+                : 'Loop bereit'}
+            </span>
+          </div>
+          <input
+            type="range"
+            aria-label="Track-Position"
+            min={0}
+            max={Math.max(1, Math.floor(effectiveDuration))}
+            step={1}
+            value={Math.min(Math.floor(effectiveDuration), Math.floor(currentTimeSec))}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            className="bauhaus-slider"
+          />
+        </div>
+
+        {/* BPM, Crossfade & Volume */}
+        <div className="mt-4 space-y-3.5 pt-3 border-t border-[#1E1E1C]">
+          {/* BPM-Regler */}
+          <div>
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <label htmlFor="bpm-slider" className="text-[#A8A8A0] font-medium">
+                Tempo (BPM-Regler)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChangeBpm(Math.max(60, bpm - 2))}
+                  className="px-1.5 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] cursor-pointer"
+                >
+                  -2
+                </button>
+                <span className="text-[#F4F4F0] font-semibold w-16 text-center">
+                  {bpm} BPM
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeBpm(Math.min(180, bpm + 2))}
+                  className="px-1.5 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] cursor-pointer"
+                >
+                  +2
+                </button>
+              </div>
+            </div>
+            <input
+              id="bpm-slider"
+              type="range"
+              min={60}
+              max={180}
+              step={1}
+              value={bpm}
+              onChange={(e) => onChangeBpm(Number(e.target.value))}
+              className="bauhaus-slider"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <label htmlFor="crossfade-slider" className="text-[#A8A8A0] font-medium">
+                  Crossfade
+                </label>
+                <span className="text-[#F4F4F0] font-semibold">
+                  {crossfadeSec.toFixed(1)} s
+                </span>
+              </div>
+              <input
+                id="crossfade-slider"
+                type="range"
+                min={0}
+                max={8}
+                step={0.5}
+                value={crossfadeSec}
+                onChange={(e) => onChangeCrossfade(Number(e.target.value))}
+                className="bauhaus-slider"
+              />
+              <div className="mt-1.5 flex items-center gap-1">
+                {[0, 2, 4, 8].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => onChangeCrossfade(preset)}
+                    className={`px-1.5 py-0.5 text-xs border transition-colors cursor-pointer ${
+                      crossfadeSec === preset
+                        ? 'border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A]'
+                        : 'border-[#2C2C2A] bg-[#111110] text-[#787872] hover:text-[#F4F4F0]'
+                    }`}
+                  >
+                    {preset}s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <label htmlFor="volume-slider" className="text-[#A8A8A0] font-medium">
+                  Pegel
+                </label>
+                <span className="text-[#F4F4F0] font-semibold">
+                  {Math.round(volume * 100)} %
+                </span>
+              </div>
+              <input
+                id="volume-slider"
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume}
+                onChange={(e) => onChangeVolume(Number(e.target.value))}
+                className="bauhaus-slider"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Channel Track Queue */}
+      <section aria-label="Kanal-Rotation" className="bg-[#0A0A0A]">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-[#242422] bg-[#111110]">
+          <h2 className="text-xs font-semibold tracking-wider text-[#A8A8A0]">
+            Rotation im Kanal
+          </h2>
+          <span className="text-xs text-[#787872]">Endlos-Loop</span>
+        </div>
+
+        <div className="max-h-44 overflow-y-auto divide-y divide-[#1C1C1A]">
+          {tracks.map((track, idx) => {
+            const isCurrent = idx === activeTrackIndex;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => onSelectTrack(idx)}
+                className={`w-full text-left px-4 py-2 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  isCurrent
+                    ? 'bg-[#191917] text-[#F4F4F0]'
+                    : 'bg-[#0A0A0A] text-[#A8A8A0] hover:bg-[#141412] hover:text-[#F4F4F0]'
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <span
+                    className={`text-xs w-4 shrink-0 ${
+                      isCurrent ? 'text-[#E13B22] font-semibold' : 'text-[#52524E]'
+                    }`}
+                  >
+                    {isCurrent ? '▶' : String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="text-xs font-medium truncate">
+                    {track.title}
+                  </span>
+                </div>
+                <div className="shrink-0 flex items-center gap-2 text-xs text-[#787872]">
+                  {track.isUploaded && <span className="text-[#F4F4F0]">LOKAL</span>}
+                  <span>{track.bpm} BPM</span>
+                  <span>{formatTime(track.durationSec)}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+};

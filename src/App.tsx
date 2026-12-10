@@ -1,0 +1,1106 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { RadioAudioEngine, type EngineSnapshot } from './audio/RadioAudioEngine';
+import { ChannelSelector } from './components/ChannelSelector';
+import { CoverDisplay } from './components/CoverDisplay';
+import { DeckControls } from './components/DeckControls';
+import { DropZoneUploader, type DroppedMediaPayload } from './components/DropZoneUploader';
+import { StationCueTicker } from './components/StationCueTicker';
+import { ToneMatrix30 } from './components/ToneMatrix30';
+import {
+  UniversalInputSynthesizer,
+  type SynthesizeRequestPayload,
+} from './components/UniversalInputSynthesizer';
+import { UniversalItemInspector } from './components/UniversalItemInspector';
+import { SEQUENCES_30, type SequencePreset } from './sequencer30';
+import type { ToneSpec30 } from './tones30';
+import type {
+  RadioChannel,
+  RadioManifest,
+  RadioTrack,
+  UniversalRadioItem,
+} from './types/radio';
+import {
+  clearAllPersistedMedia,
+  fileToDataUrl,
+  loadPersistedRadioState,
+  saveMediaBlob,
+  savePersistedRadioState,
+  type PersistedRadioState,
+} from './utils/localPersistence';
+import { isSpeechSupported, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+
+function cleanTitleFromFilename(filename: string): string {
+  return (
+    filename
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Lokaler Track'
+  );
+}
+
+function buildTrackTitleFromItem(item: UniversalRadioItem): string {
+  const ref = item.source.ref.trim();
+  if (item.source.kind === 'url') {
+    try {
+      const url = new URL(ref);
+      const slug = url.pathname.split('/').filter(Boolean).pop();
+      return slug ? `${url.hostname} / ${slug}`.slice(0, 48) : url.hostname;
+    } catch {
+      return ref.slice(0, 48) || 'URL-Signal';
+    }
+  }
+  if (item.source.kind === 'photo') {
+    return cleanTitleFromFilename(ref).slice(0, 48);
+  }
+  return ref.slice(0, 48) || 'Signal-Einspeisung';
+}
+
+function universalItemToTrack(
+  item: UniversalRadioItem,
+  channel: RadioChannel,
+  customCover?: string
+): RadioTrack {
+  return {
+    id: item.id,
+    title: buildTrackTitleFromItem(item),
+    artist: `QuWantenMATThE // ${item.source.kind.toUpperCase()}`,
+    bpm: item.soundSpec.bpm,
+    durationSec: 180,
+    cover: customCover || channel.defaultCover,
+    audioUrl: '',
+    toneSequence: item.soundSpec.toneSequence,
+    cue: item.lyricsPack.cues[0] || item.source.extractedEssence,
+    isUploaded: true,
+    universalItem: item,
+  };
+}
+
+function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
+  const stationObj = raw.station as
+    | { name?: string; tagline?: string; default_channel?: string }
+    | undefined;
+  const rawChannels = Array.isArray(raw.channels) ? raw.channels : [];
+
+  const channels: RadioChannel[] = rawChannels.map((c: Record<string, unknown>, cIdx: number) => {
+    const id = String(c.id ?? `channel-${cIdx}`);
+    const code = String(c.code ?? '');
+    const frequency = String(c.frequency ?? (code.replace(/^FM\s*/i, '') || '128.0'));
+    const band = String(c.band ?? 'FM');
+    const name = String(c.name ?? id);
+    const defaultCover = String(c.defaultCover ?? c.cover_url ?? '');
+    const channelSeq = Array.isArray(c.toneSequence)
+      ? (c.toneSequence as (number | null)[])
+      : SEQUENCES_30[cIdx % SEQUENCES_30.length].steps;
+    const rawTracks = Array.isArray(c.tracks) ? c.tracks : [];
+
+    const tracks: RadioTrack[] = rawTracks.map((t: Record<string, unknown>, idx: number) => ({
+      id: String(t.id ?? `${id}-${idx}`),
+      title: String(t.title ?? 'DRY KERN // 30-TON'),
+      artist: String(t.artist ?? 'MrYueHang × HerrQünstla'),
+      bpm: Number(t.bpm ?? 124),
+      durationSec: Number(t.durationSec ?? 180),
+      cover: String(t.cover ?? t.cover_url ?? defaultCover),
+      audioUrl: String(t.audioUrl ?? t.audio_url ?? ''),
+      toneSequence: Array.isArray(t.toneSequence)
+        ? (t.toneSequence as (number | null)[])
+        : channelSeq,
+      cue: t.cue ? String(t.cue) : undefined,
+      isUploaded: Boolean(t.isUploaded),
+    }));
+
+    return {
+      id,
+      frequency,
+      band,
+      name,
+      shortLabel: String(c.shortLabel ?? `${band} ${frequency} ${name}`),
+      statusTag: String(c.statusTag ?? 'ON AIR'),
+      vibe: c.vibe ? String(c.vibe) : undefined,
+      voiceEnabled: Boolean(c.voiceEnabled),
+      pulseProfile: (c.pulseProfile as RadioChannel['pulseProfile']) ?? 'schnittkante',
+      toneSequence: channelSeq,
+      stationCue: String(c.stationCue ?? c.cue ?? `${band} ${frequency} — ${name}`),
+      defaultCover,
+      tracks,
+    };
+  });
+
+  return {
+    stationTitle: String(
+      raw.stationTitle ?? stationObj?.name ?? 'LICHTREICH // QUWANTENMATTHE RADIO'
+    ),
+    stationTagline: raw.stationTagline
+      ? String(raw.stationTagline)
+      : stationObj?.tagline,
+    version: String(raw.version ?? '1.2.0'),
+    defaultCrossfadeSec:
+      typeof raw.defaultCrossfadeSec === 'number' ? raw.defaultCrossfadeSec : 3.5,
+    defaultChannel: raw.defaultChannel
+      ? String(raw.defaultChannel)
+      : stationObj?.default_channel,
+    channels,
+  };
+}
+
+export default function App() {
+  const [baseManifest, setBaseManifest] = useState<RadioManifest | null>(null);
+  const [manifest, setManifest] = useState<RadioManifest | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [persistedState, setPersistedState] = useState<PersistedRadioState>(() =>
+    loadPersistedRadioState()
+  );
+
+  const [activeChannelId, setActiveChannelId] = useState<string>(
+    () => persistedState.activeChannelId ?? ''
+  );
+  const [trackIndexByChannel, setTrackIndexByChannel] = useState<Record<string, number>>(
+    () => persistedState.trackIndexByChannel ?? {}
+  );
+  const [crossfadeSec, setCrossfadeSec] = useState<number>(
+    () => persistedState.crossfadeSec ?? 3.5
+  );
+  const [volume, setVolume] = useState<number>(() => persistedState.volume ?? 0.85);
+
+  const [universalItems, setUniversalItems] = useState<UniversalRadioItem[]>(
+    () => persistedState.universalItems ?? []
+  );
+  const [selectedUniversalItemId, setSelectedUniversalItemId] = useState<string | null>(
+    () => persistedState.universalItems?.[0]?.id ?? null
+  );
+  const [isSynthesizing, setIsSynthesizing] = useState<boolean>(false);
+  const [synthError, setSynthError] = useState<string | null>(null);
+
+  // Default: OFF (voiceEnabled: false)
+  const [ttsEnabled, setTtsEnabled] = useState<boolean>(false);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [cueText, setCueText] = useState<string>('');
+  const [cueKey, setCueKey] = useState<number>(0);
+
+  const [snapshot, setSnapshot] = useState<EngineSnapshot>({
+    isPlaying: false,
+    isLoading: false,
+    signalMode: 'idle',
+    currentTimeSec: 0,
+    durationSec: 0,
+    isCrossfading: false,
+    activeToneId: null,
+    activeStepIndex: 0,
+  });
+
+  const engineRef = useRef<RadioAudioEngine | null>(null);
+  const volumeRef = useRef<number>(volume);
+  volumeRef.current = volume;
+  const speechAvailable = useMemo(() => isSpeechSupported(), []);
+
+  const activeChannel: RadioChannel | null = useMemo(() => {
+    if (!manifest || manifest.channels.length === 0) return null;
+    return (
+      manifest.channels.find((ch) => ch.id === activeChannelId) ??
+      manifest.channels[0]
+    );
+  }, [manifest, activeChannelId]);
+
+  const activeTrackIndex = useMemo(() => {
+    if (!activeChannel || activeChannel.tracks.length === 0) return 0;
+    const saved = trackIndexByChannel[activeChannel.id] ?? 0;
+    return saved % activeChannel.tracks.length;
+  }, [activeChannel, trackIndexByChannel]);
+
+  const activeTrack: RadioTrack | null = useMemo(() => {
+    if (!activeChannel || activeChannel.tracks.length === 0) return null;
+    return activeChannel.tracks[activeTrackIndex] ?? activeChannel.tracks[0];
+  }, [activeChannel, activeTrackIndex]);
+
+  const activeSequence: (number | null)[] = useMemo(() => {
+    return (
+      activeTrack?.toneSequence ??
+      activeChannel?.toneSequence ??
+      SEQUENCES_30[0].steps
+    );
+  }, [activeChannel, activeTrack]);
+
+  const activeBpm = activeTrack?.bpm ?? 124;
+
+  const totalPersistedTracks = useMemo(() => {
+    return Object.values(persistedState.uploadedTracksByChannel).reduce(
+      (sum, list) => sum + list.length,
+      0
+    );
+  }, [persistedState.uploadedTracksByChannel]);
+
+  useEffect(() => {
+    if (!activeChannelId) return;
+    const nextState: PersistedRadioState = {
+      ...persistedState,
+      activeChannelId,
+      trackIndexByChannel,
+      crossfadeSec,
+      volume,
+      universalItems,
+    };
+    savePersistedRadioState(nextState);
+  }, [
+    activeChannelId,
+    crossfadeSec,
+    persistedState,
+    trackIndexByChannel,
+    universalItems,
+    volume,
+  ]);
+
+  const stateRef = useRef({
+    activeChannel,
+    activeTrackIndex,
+    crossfadeSec,
+    ttsEnabled,
+  });
+  stateRef.current = {
+    activeChannel,
+    activeTrackIndex,
+    crossfadeSec,
+    ttsEnabled,
+  };
+
+  const triggerCueAnnouncement = useCallback((text: string, forceSpeak = false) => {
+    setCueText(text);
+    setCueKey((k) => k + 1);
+
+    if (forceSpeak || stateRef.current.ttsEnabled) {
+      speakStationCue(text, {
+        onStart: () => {
+          setIsSpeaking(true);
+          engineRef.current?.setDucking(true);
+        },
+        onEnd: () => {
+          setIsSpeaking(false);
+          engineRef.current?.setDucking(false);
+        },
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const engine = new RadioAudioEngine({
+      onSnapshot: (next) => setSnapshot(next),
+      onDurationResolved: (trackId, resolvedDuration) => {
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) => ({
+              ...ch,
+              tracks: ch.tracks.map((tr) =>
+                tr.id === trackId
+                  ? { ...tr, durationSec: Math.round(resolvedDuration) }
+                  : tr
+              ),
+            })),
+          };
+        });
+      },
+      onAutoAdvance: () => {
+        const { activeChannel: ch, activeTrackIndex: idx, crossfadeSec: fade } = stateRef.current;
+        if (!ch || ch.tracks.length === 0) return;
+        const nextIdx = (idx + 1) % ch.tracks.length;
+        const nextTrack = ch.tracks[nextIdx];
+
+        setTrackIndexByChannel((prev) => ({ ...prev, [ch.id]: nextIdx }));
+        void engine.playTrack(nextTrack, ch.pulseProfile, {
+          crossfadeSec: fade,
+          fallbackSequence: ch.toneSequence,
+        });
+        triggerCueAnnouncement(nextTrack.cue || ch.stationCue);
+      },
+    });
+
+    engine.setVolume(volumeRef.current);
+    engineRef.current = engine;
+
+    return () => {
+      stopStationCueSpeech();
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, [triggerCueAnnouncement]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/radio-manifest.json', { cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<Record<string, unknown>>;
+      })
+      .then((raw) => {
+        if (cancelled) return;
+        const normalized = normalizeManifest(raw);
+        setBaseManifest(normalized);
+
+        const stored = loadPersistedRadioState();
+        const merged: RadioManifest = {
+          ...normalized,
+          channels: normalized.channels.map((ch) => {
+            const customCover = stored.customCoverByChannel[ch.id];
+            const customTracks = stored.uploadedTracksByChannel[ch.id] ?? [];
+            return {
+              ...ch,
+              defaultCover: customCover || ch.defaultCover,
+              tracks: [...ch.tracks, ...customTracks],
+            };
+          }),
+        };
+
+        setManifest(merged);
+        if (stored.crossfadeSec === undefined) {
+          setCrossfadeSec(normalized.defaultCrossfadeSec);
+        }
+
+        const startChannelId =
+          (stored.activeChannelId &&
+            merged.channels.some((c) => c.id === stored.activeChannelId) &&
+            stored.activeChannelId) ||
+          normalized.defaultChannel ||
+          merged.channels[0]?.id ||
+          '';
+
+        const startChannel =
+          merged.channels.find((c) => c.id === startChannelId) ?? merged.channels[0];
+        if (startChannel) {
+          setActiveChannelId(startChannel.id);
+          setCueText(startChannel.stationCue);
+          setTtsEnabled(Boolean(startChannel.voiceEnabled));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError('Manifest (/radio-manifest.json) konnte nicht geladen werden.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || !activeChannel || !activeTrack) return;
+
+    if (snapshot.isPlaying) {
+      engine.pause();
+    } else if (snapshot.signalMode !== 'idle') {
+      void engine.resume(
+        activeTrack,
+        activeChannel.pulseProfile,
+        crossfadeSec,
+        activeChannel.toneSequence
+      );
+    } else {
+      void engine.playTrack(activeTrack, activeChannel.pulseProfile, {
+        crossfadeSec,
+        fallbackSequence: activeChannel.toneSequence,
+      });
+      triggerCueAnnouncement(activeTrack.cue || activeChannel.stationCue);
+    }
+  }, [
+    activeChannel,
+    activeTrack,
+    crossfadeSec,
+    snapshot.isPlaying,
+    snapshot.signalMode,
+    triggerCueAnnouncement,
+  ]);
+
+  const handleSelectChannel = useCallback(
+    (channelId: string) => {
+      if (!manifest) return;
+      const targetChannel = manifest.channels.find((ch) => ch.id === channelId);
+      if (!targetChannel) return;
+
+      setActiveChannelId(channelId);
+      const idx =
+        (trackIndexByChannel[channelId] ?? 0) %
+        Math.max(1, targetChannel.tracks.length);
+      const targetTrack = targetChannel.tracks[idx];
+      if (targetTrack?.universalItem) {
+        setSelectedUniversalItemId(targetTrack.universalItem.id);
+      }
+
+      triggerCueAnnouncement(targetChannel.stationCue);
+
+      if (snapshot.isPlaying && targetTrack && engineRef.current) {
+        void engineRef.current.playTrack(targetTrack, targetChannel.pulseProfile, {
+          crossfadeSec,
+          fallbackSequence: targetChannel.toneSequence,
+        });
+      }
+    },
+    [crossfadeSec, manifest, snapshot.isPlaying, trackIndexByChannel, triggerCueAnnouncement]
+  );
+
+  const handleSelectTrack = useCallback(
+    (index: number) => {
+      if (!activeChannel || !engineRef.current) return;
+      const targetTrack = activeChannel.tracks[index];
+      if (!targetTrack) return;
+
+      if (targetTrack.universalItem) {
+        setSelectedUniversalItemId(targetTrack.universalItem.id);
+      }
+
+      setTrackIndexByChannel((prev) => ({ ...prev, [activeChannel.id]: index }));
+      triggerCueAnnouncement(targetTrack.cue || activeChannel.stationCue);
+      void engineRef.current.playTrack(targetTrack, activeChannel.pulseProfile, {
+        crossfadeSec,
+        fallbackSequence: activeChannel.toneSequence,
+      });
+    },
+    [activeChannel, crossfadeSec, triggerCueAnnouncement]
+  );
+
+  const handleNextTrack = useCallback(() => {
+    if (!activeChannel || activeChannel.tracks.length === 0) return;
+    const nextIdx = (activeTrackIndex + 1) % activeChannel.tracks.length;
+    handleSelectTrack(nextIdx);
+  }, [activeChannel, activeTrackIndex, handleSelectTrack]);
+
+  const handleSeek = useCallback(
+    (targetSec: number) => {
+      if (!engineRef.current || !activeTrack || !activeChannel) return;
+      engineRef.current.seek(
+        targetSec,
+        activeTrack,
+        activeChannel.pulseProfile,
+        activeChannel.toneSequence
+      );
+    },
+    [activeChannel, activeTrack]
+  );
+
+  const handleChangeBpm = useCallback(
+    (nextBpm: number) => {
+      if (!activeChannel || !activeTrack) return;
+      const clamped = Math.max(60, Math.min(180, nextBpm));
+      engineRef.current?.updateBpm(clamped);
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex ? { ...tr, bpm: clamped } : tr
+              ),
+            };
+          }),
+        };
+      });
+    },
+    [activeChannel, activeTrack, activeTrackIndex]
+  );
+
+  const handleChangeCrossfade = useCallback((sec: number) => {
+    setCrossfadeSec(sec);
+    engineRef.current?.updateCrossfadeSetting(sec);
+  }, []);
+
+  const handleChangeVolume = useCallback((vol: number) => {
+    setVolume(vol);
+    engineRef.current?.setVolume(vol);
+  }, []);
+
+  const handlePreviewTone = useCallback((tone: ToneSpec30) => {
+    engineRef.current?.previewTone(tone.id);
+  }, []);
+
+  const handleSelectPreset = useCallback(
+    (preset: SequencePreset) => {
+      if (!activeChannel || !activeTrack) return;
+      engineRef.current?.updateBpm(preset.bpm);
+      engineRef.current?.updateSequence(preset.steps);
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex
+                  ? { ...tr, bpm: preset.bpm, toneSequence: [...preset.steps] }
+                  : tr
+              ),
+            };
+          }),
+        };
+      });
+      triggerCueAnnouncement(`${preset.label}`);
+    },
+    [activeChannel, activeTrack, activeTrackIndex, triggerCueAnnouncement]
+  );
+
+  const handleToggleStepTone = useCallback(
+    (stepIndex: number, nextToneId: number | null) => {
+      if (!activeChannel || !activeTrack) return;
+      const nextSeq = [...activeSequence];
+      nextSeq[stepIndex] = nextToneId;
+      engineRef.current?.updateSequence(nextSeq);
+      if (nextToneId !== null) {
+        engineRef.current?.previewTone(nextToneId);
+      }
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex ? { ...tr, toneSequence: nextSeq } : tr
+              ),
+            };
+          }),
+        };
+      });
+    },
+    [activeChannel, activeSequence, activeTrack, activeTrackIndex]
+  );
+
+  const handleToggleTts = useCallback(() => {
+    setTtsEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        stopStationCueSpeech();
+        setIsSpeaking(false);
+        engineRef.current?.setDucking(false);
+      } else if (activeChannel) {
+        speakStationCue(cueText || activeChannel.stationCue, {
+          onStart: () => {
+            setIsSpeaking(true);
+            engineRef.current?.setDucking(true);
+          },
+          onEnd: () => {
+            setIsSpeaking(false);
+            engineRef.current?.setDucking(false);
+          },
+        });
+      }
+      return next;
+    });
+  }, [activeChannel, cueText]);
+
+  const handleFilesAccepted = useCallback(
+    async ({ audioFiles, imageFiles, bpmOverride }: DroppedMediaPayload) => {
+      if (!activeChannel) return;
+
+      let uploadedImageDataUrl: string | null = null;
+      if (imageFiles.length > 0) {
+        try {
+          uploadedImageDataUrl = await fileToDataUrl(imageFiles[0]);
+        } catch {
+          uploadedImageDataUrl = null;
+        }
+      }
+
+      if (audioFiles.length === 0 && uploadedImageDataUrl) {
+        setPersistedState((prev) => ({
+          ...prev,
+          customCoverByChannel: {
+            ...prev.customCoverByChannel,
+            [activeChannel.id]: uploadedImageDataUrl!,
+          },
+        }));
+
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) => {
+              if (ch.id !== activeChannel.id) return ch;
+              return {
+                ...ch,
+                defaultCover: uploadedImageDataUrl!,
+                tracks: ch.tracks.map((tr, idx) =>
+                  idx === activeTrackIndex
+                    ? { ...tr, cover: uploadedImageDataUrl! }
+                    : tr
+                ),
+              };
+            }),
+          };
+        });
+        return;
+      }
+
+      if (audioFiles.length > 0) {
+        const baseBpm = bpmOverride ?? activeTrack?.bpm ?? 128;
+        const coverToUse = uploadedImageDataUrl || activeChannel.defaultCover;
+
+        const newTracks: RadioTrack[] = [];
+        for (let i = 0; i < audioFiles.length; i++) {
+          const file = audioFiles[i];
+          const blobKey = `track-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+          await saveMediaBlob(blobKey, file);
+          const title = cleanTitleFromFilename(file.name);
+          newTracks.push({
+            id: blobKey,
+            title,
+            artist: 'Lokaler Upload',
+            bpm: baseBpm,
+            durationSec: 180,
+            cover: coverToUse,
+            audioUrl: `idb://${blobKey}`,
+            toneSequence: activeChannel.toneSequence,
+            cue: `${activeChannel.band} ${activeChannel.frequency} · ${title} · Lokale Einspeisung (${baseBpm} BPM)`,
+            isUploaded: true,
+          });
+        }
+
+        setPersistedState((prev) => ({
+          ...prev,
+          customCoverByChannel: uploadedImageDataUrl
+            ? {
+                ...prev.customCoverByChannel,
+                [activeChannel.id]: uploadedImageDataUrl,
+              }
+            : prev.customCoverByChannel,
+          uploadedTracksByChannel: {
+            ...prev.uploadedTracksByChannel,
+            [activeChannel.id]: [
+              ...(prev.uploadedTracksByChannel[activeChannel.id] ?? []),
+              ...newTracks,
+            ],
+          },
+        }));
+
+        const firstNewIndex = activeChannel.tracks.length;
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) =>
+              ch.id === activeChannel.id
+                ? {
+                    ...ch,
+                    defaultCover: uploadedImageDataUrl || ch.defaultCover,
+                    tracks: [...ch.tracks, ...newTracks],
+                  }
+                : ch
+            ),
+          };
+        });
+
+        setTrackIndexByChannel((prev) => ({
+          ...prev,
+          [activeChannel.id]: firstNewIndex,
+        }));
+
+        const firstTrack = newTracks[0];
+        triggerCueAnnouncement(firstTrack.cue || activeChannel.stationCue);
+        if (engineRef.current) {
+          void engineRef.current.playTrack(firstTrack, activeChannel.pulseProfile, {
+            crossfadeSec,
+            fallbackSequence: activeChannel.toneSequence,
+          });
+        }
+      }
+    },
+    [activeChannel, activeTrack, activeTrackIndex, crossfadeSec, triggerCueAnnouncement]
+  );
+
+  const handleClearPersisted = useCallback(() => {
+    void clearAllPersistedMedia();
+    setPersistedState((prev) => ({
+      ...prev,
+      uploadedTracksByChannel: {},
+      customCoverByChannel: {},
+    }));
+    if (baseManifest) {
+      setManifest(baseManifest);
+      setTrackIndexByChannel({});
+    }
+  }, [baseManifest]);
+
+  const handleLoadUniversalItemIntoDeck = useCallback(
+    (item: UniversalRadioItem, coverOverride?: string) => {
+      if (!manifest) return;
+      const targetChannel =
+        manifest.channels.find((c) => c.id === item.soundSpec.channelId) ??
+        activeChannel ??
+        manifest.channels[0];
+      if (!targetChannel) return;
+
+      const existingIdx = targetChannel.tracks.findIndex((t) => t.id === item.id);
+      let trackToPlay: RadioTrack;
+      let targetIndex = existingIdx;
+
+      if (existingIdx >= 0) {
+        trackToPlay = targetChannel.tracks[existingIdx];
+      } else {
+        trackToPlay = universalItemToTrack(item, targetChannel, coverOverride);
+        targetIndex = targetChannel.tracks.length;
+
+        setManifest((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            channels: prev.channels.map((ch) =>
+              ch.id === targetChannel.id
+                ? { ...ch, tracks: [...ch.tracks, trackToPlay] }
+                : ch
+            ),
+          };
+        });
+
+        setPersistedState((prev) => ({
+          ...prev,
+          uploadedTracksByChannel: {
+            ...prev.uploadedTracksByChannel,
+            [targetChannel.id]: [
+              ...(prev.uploadedTracksByChannel[targetChannel.id] ?? []),
+              trackToPlay,
+            ],
+          },
+        }));
+      }
+
+      setSelectedUniversalItemId(item.id);
+      setActiveChannelId(targetChannel.id);
+      setTrackIndexByChannel((prev) => ({
+        ...prev,
+        [targetChannel.id]: targetIndex,
+      }));
+
+      const cue =
+        item.lyricsPack.cues[0] ||
+        item.source.extractedEssence ||
+        targetChannel.stationCue;
+      triggerCueAnnouncement(cue, item.lyricsPack.voiceEnabled);
+
+      if (engineRef.current) {
+        void engineRef.current.playTrack(trackToPlay, targetChannel.pulseProfile, {
+          crossfadeSec,
+          fallbackSequence: item.soundSpec.toneSequence,
+        });
+      }
+    },
+    [activeChannel, crossfadeSec, manifest, triggerCueAnnouncement]
+  );
+
+  const handleSynthesize = useCallback(
+    async (payload: SynthesizeRequestPayload) => {
+      setIsSynthesizing(true);
+      setSynthError(null);
+      try {
+        const response = await fetch('/api/synthesize-radio-item', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: payload.kind,
+            ref: payload.ref,
+            content: payload.content,
+            lyricMode: payload.lyricMode,
+            voiceEnabled: payload.voiceEnabled,
+            preferredChannelId: payload.preferredChannelId,
+            imageBase64: payload.imageBase64,
+            imageMimeType: payload.imageMimeType,
+          }),
+        });
+
+        const data = (await response.json()) as {
+          item?: UniversalRadioItem;
+          error?: string;
+        };
+        if (!response.ok || !data.item) {
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+
+        const item = data.item;
+        setUniversalItems((prev) => [item, ...prev]);
+        setSelectedUniversalItemId(item.id);
+
+        if (item.lyricsPack.voiceEnabled) {
+          setTtsEnabled(true);
+        }
+
+        handleLoadUniversalItemIntoDeck(item, payload.imageDataUrl);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Signal-Synthese fehlgeschlagen.';
+        setSynthError(msg);
+      } finally {
+        setIsSynthesizing(false);
+      }
+    },
+    [handleLoadUniversalItemIntoDeck]
+  );
+
+  const handleApplySequenceToMatrix = useCallback(
+    (item: UniversalRadioItem) => {
+      if (!activeChannel || !activeTrack) return;
+      engineRef.current?.updateBpm(item.soundSpec.bpm);
+      engineRef.current?.updateSequence(item.soundSpec.toneSequence);
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex
+                  ? {
+                      ...tr,
+                      bpm: item.soundSpec.bpm,
+                      toneSequence: [...item.soundSpec.toneSequence],
+                    }
+                  : tr
+              ),
+            };
+          }),
+        };
+      });
+
+      triggerCueAnnouncement(
+        item.lyricsPack.cues[0] || `Matrix geladen · ${item.soundSpec.bpm} BPM`
+      );
+    },
+    [activeChannel, activeTrack, activeTrackIndex, triggerCueAnnouncement]
+  );
+
+  const handleDeleteUniversalItem = useCallback(
+    (id: string) => {
+      setUniversalItems((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        setSelectedUniversalItemId((curr) =>
+          curr === id ? next[0]?.id ?? null : curr
+        );
+        return next;
+      });
+
+      setPersistedState((prev) => {
+        const nextTracksByChannel: Record<string, RadioTrack[]> = {};
+        for (const [chId, list] of Object.entries(prev.uploadedTracksByChannel)) {
+          nextTracksByChannel[chId] = list.filter((t) => t.id !== id);
+        }
+        return {
+          ...prev,
+          uploadedTracksByChannel: nextTracksByChannel,
+        };
+      });
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => ({
+            ...ch,
+            tracks: ch.tracks.filter((t) => t.id !== id),
+          })),
+        };
+      });
+    },
+    []
+  );
+
+  if (loadError) {
+    return (
+      <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
+        <div className="max-w-md border border-[#E13B22] bg-[#111110] p-6">
+          <p className="text-xs font-semibold text-[#E13B22]">MANIFEST-FEHLER</p>
+          <p className="mt-2 text-sm text-[#F4F4F0]">{loadError}</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!manifest || !activeChannel) {
+    return (
+      <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
+        <p className="text-xs tracking-wider text-[#A8A8A0]">
+          LADE RADIO-MANIFEST…
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex flex-col">
+      {/* Top Bar: 3-Zone Constructivist Header */}
+      <header className="border-b border-[#242422] bg-[#0A0A0A]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+          <span className="text-sm sm:text-base font-bold tracking-tight text-[#F4F4F0] whitespace-nowrap shrink-0">
+            {manifest.stationTitle}
+          </span>
+
+          <div className="hidden md:flex items-center gap-4 text-xs text-[#A8A8A0] whitespace-nowrap">
+            <span>{activeChannel.band} {activeChannel.frequency}</span>
+            <span aria-hidden="true">/</span>
+            <span>{activeChannel.name}</span>
+            <span aria-hidden="true">/</span>
+            <span className={snapshot.isPlaying ? 'text-[#E13B22] font-semibold' : 'text-[#787872]'}>
+              {snapshot.isPlaying ? activeChannel.statusTag : 'BEREIT'}
+            </span>
+          </div>
+
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleTts}
+              disabled={!speechAvailable}
+              aria-pressed={ttsEnabled}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                ttsEnabled
+                  ? 'border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A]'
+                  : 'border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:border-[#F4F4F0]'
+              } disabled:opacity-40 disabled:cursor-not-allowed`}
+            >
+              {ttsEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+              <span>{ttsEnabled ? 'VOICE CUE: ON' : 'VOICE CUE: OFF'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Split Deck Workspace */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto border-x border-[#242422] flex flex-col">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Control Column: Channels, Transport, BPM, Crossfade, Rotation, Drop-Zone */}
+          <aside className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422] flex flex-col bg-[#0A0A0A]">
+            <ChannelSelector
+              channels={manifest.channels}
+              activeChannelId={activeChannel.id}
+              isPlaying={snapshot.isPlaying}
+              onSelectChannel={handleSelectChannel}
+            />
+
+            <DeckControls
+              tracks={activeChannel.tracks}
+              activeTrackIndex={activeTrackIndex}
+              isPlaying={snapshot.isPlaying}
+              isLoading={snapshot.isLoading}
+              signalMode={snapshot.signalMode}
+              currentTimeSec={snapshot.currentTimeSec}
+              durationSec={snapshot.durationSec}
+              bpm={activeBpm}
+              crossfadeSec={crossfadeSec}
+              volume={volume}
+              onTogglePlay={handleTogglePlay}
+              onNextTrack={handleNextTrack}
+              onSelectTrack={handleSelectTrack}
+              onSeek={handleSeek}
+              onChangeBpm={handleChangeBpm}
+              onChangeCrossfade={handleChangeCrossfade}
+              onChangeVolume={handleChangeVolume}
+            />
+
+            <div className="mt-auto border-t border-[#242422]">
+              <DropZoneUploader
+                activeChannelName={activeChannel.name}
+                defaultBpm={activeBpm}
+                persistedTrackCount={totalPersistedTracks}
+                onFilesAccepted={handleFilesAccepted}
+                onClearPersisted={handleClearPersisted}
+              />
+            </div>
+          </aside>
+
+          {/* Right Primary Stage: Cover Display, Live ASCII Analyzer, 30-Tone Matrix & Station-ID Ticker */}
+          <section
+            aria-label="Sendebühne"
+            className="lg:col-span-7 flex flex-col justify-between bg-[#0A0A0A]"
+          >
+            <div>
+              <CoverDisplay
+                channel={activeChannel}
+                track={activeTrack}
+                isPlaying={snapshot.isPlaying}
+                isCrossfading={snapshot.isCrossfading}
+                signalMode={snapshot.signalMode}
+                activeToneLabel={snapshot.activeToneLabel}
+                analyser={engineRef.current?.getAnalyser() ?? null}
+              />
+
+              <ToneMatrix30
+                activeToneId={snapshot.activeToneId ?? null}
+                activeStepIndex={snapshot.activeStepIndex ?? 0}
+                currentSequence={activeSequence}
+                isPlaying={snapshot.isPlaying}
+                onPreviewTone={handlePreviewTone}
+                onSelectPreset={handleSelectPreset}
+                onToggleStepTone={handleToggleStepTone}
+              />
+
+              <StationCueTicker
+                cueText={cueText || activeChannel.stationCue}
+                cueKey={cueKey}
+                ttsEnabled={ttsEnabled}
+                isSpeaking={isSpeaking}
+                speechSupported={speechAvailable}
+                onSpeakNow={() =>
+                  triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
+                }
+              />
+            </div>
+          </section>
+        </div>
+
+        {/* Lower Universal Radio Item Synthesizer & Kuno/Deck Inspector Bay */}
+        <section
+          aria-label="Universal-Signal-Studio"
+          className="border-t border-[#242422] grid grid-cols-1 lg:grid-cols-12 bg-[#0A0A0A]"
+        >
+          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#242422]">
+            <UniversalInputSynthesizer
+              channels={manifest.channels}
+              activeChannelId={activeChannel.id}
+              isSynthesizing={isSynthesizing}
+              error={synthError}
+              onSynthesize={handleSynthesize}
+            />
+          </div>
+          <div className="lg:col-span-7">
+            <UniversalItemInspector
+              items={universalItems}
+              selectedItemId={selectedUniversalItemId}
+              channels={manifest.channels}
+              onSelectItem={setSelectedUniversalItemId}
+              onLoadIntoDeck={(item) => handleLoadUniversalItemIntoDeck(item)}
+              onApplySequenceToMatrix={handleApplySequenceToMatrix}
+              onTriggerCue={(text) => triggerCueAnnouncement(text, true)}
+              onDeleteItem={handleDeleteUniversalItem}
+            />
+          </div>
+        </section>
+
+        <footer className="border-t border-[#242422] px-4 py-3 bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#787872]">
+          <div className="flex items-center gap-2">
+            <span>{manifest.stationTagline ?? '30-TON-BANK · T01–T30 · NO VOICE BY DEFAULT'}</span>
+            <span aria-hidden="true">·</span>
+            <span>Crossfade 0–8 s</span>
+            <span aria-hidden="true">·</span>
+            <span>LocalStorage aktiv</span>
+          </div>
+          <span>QuWantenMATThE Underground Broadcast</span>
+        </footer>
+      </main>
+    </div>
+  );
+}
