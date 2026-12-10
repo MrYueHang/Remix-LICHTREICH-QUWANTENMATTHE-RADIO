@@ -203,6 +203,8 @@ export class RadioAudioEngine {
   private analyser: AnalyserNode | null = null;
   private recordDest: MediaStreamAudioDestinationNode | null = null;
   private mediaRecorder: MediaRecorder | null = null;
+  private micStream: MediaStream | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
   private recordChunks: Blob[] = [];
   private isRecording = false;
   private recordingStartedAt = 0;
@@ -457,6 +459,36 @@ export class RadioAudioEngine {
     }
   }
 
+  // Mic is opt-in and routed only to the recorder, never to speakers.
+  public async enableJamMic(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (!this.recordDest || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Mikrofon benötigt HTTPS/localhost und Browserfreigabe.');
+    }
+    await ctx.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    try {
+      if (this.ctx !== ctx || !this.recordDest) {
+        throw new Error('Audio-Engine nicht mehr aktiv.');
+      }
+      this.disableJamMic();
+      this.micStream = stream;
+      this.micSource = ctx.createMediaStreamSource(stream);
+      this.micSource.connect(this.recordDest);
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      this.disableJamMic();
+      throw error;
+    }
+  }
+
+  public disableJamMic(): void {
+    this.micSource?.disconnect();
+    this.micSource = null;
+    this.micStream?.getTracks().forEach((track) => track.stop());
+    this.micStream = null;
+  }
+
   public startRecording(): boolean {
     const ctx = this.ensureContext();
     if (this.isRecording) return true;
@@ -533,6 +565,7 @@ export class RadioAudioEngine {
       }
     });
 
+    this.disableJamMic();
     this.mediaRecorder = null;
     this.isRecording = false;
     this.recordChunks = [];
@@ -1225,6 +1258,7 @@ export class RadioAudioEngine {
   }
 
   public dispose(): void {
+    this.disableJamMic();
     if (this.recordingTimer !== null) {
       window.clearInterval(this.recordingTimer);
       this.recordingTimer = null;

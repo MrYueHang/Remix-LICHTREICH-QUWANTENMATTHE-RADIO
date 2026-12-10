@@ -24,18 +24,31 @@ import type {
   UniversalRadioItem,
 } from './types/radio';
 import {
+  ProductionStudioBar,
+  type MixSessionPayload,
+  type RenderedVideoInfo,
+} from './components/ProductionStudioBar';
+import {
   clearAllPersistedMedia,
   fileToDataUrl,
+  loadMediaBlob,
   loadPersistedRadioState,
   saveMediaBlob,
   savePersistedRadioState,
   type PersistedRadioState,
 } from './utils/localPersistence';
+import {
+  makeJamRelease,
+  masterHash,
+  zipStore,
+  type JamContext,
+} from './utils/jamRelease';
 import { isSpeechSupported, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
 import {
   DEFAULT_SEED_UNIVERSAL_ITEMS,
   resolveChannelForId,
 } from './utils/universalItemHelpers';
+import { renderWorkVideo } from './utils/videoProducer';
 
 function cleanTitleFromFilename(filename: string): string {
   return (
@@ -72,7 +85,7 @@ function universalItemToTrack(
   return {
     id: item.id,
     title: buildTrackTitleFromItem(item),
-    artist: `QuWantenMATThE // ${item.source.kind.toUpperCase()}`,
+    artist: `HerrQünstla // ${item.source.kind.toUpperCase()}`,
     bpm: item.soundSpec.bpm,
     durationSec: 180,
     cover: customCover || channel.defaultCover,
@@ -82,6 +95,40 @@ function universalItemToTrack(
     isUploaded: true,
     universalItem: item,
   };
+}
+
+async function extractCoverBytes(
+  coverUrl?: string
+): Promise<{ ext: 'jpg' | 'png' | 'webp'; bytes: Uint8Array } | undefined> {
+  if (!coverUrl) return undefined;
+  try {
+    if (coverUrl.startsWith('data:image/')) {
+      const match = coverUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+      if (!match) return undefined;
+      const rawExt = match[1].toLowerCase();
+      const ext: 'jpg' | 'png' | 'webp' =
+        rawExt === 'png' ? 'png' : rawExt === 'webp' ? 'webp' : 'jpg';
+      const bin = atob(match[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return { ext, bytes };
+    }
+    if (coverUrl.startsWith('/') || coverUrl.startsWith('blob:')) {
+      const res = await fetch(coverUrl);
+      if (!res.ok) return undefined;
+      const mime = (res.headers.get('content-type') || '').toLowerCase();
+      const ext: 'jpg' | 'png' | 'webp' = mime.includes('png')
+        ? 'png'
+        : mime.includes('webp')
+        ? 'webp'
+        : 'jpg';
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return bytes.length > 0 ? { ext, bytes } : undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
@@ -192,8 +239,23 @@ export default function App() {
   const [cueKey, setCueKey] = useState<number>(0);
 
   const [lastRecording, setLastRecording] = useState<RecordedTakeInfo | null>(null);
+  const [lastRecordingWorkId, setLastRecordingWorkId] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const lastRecordingUrlRef = useRef<string | null>(null);
+  const [jamMic, setJamMic] = useState<boolean>(false);
+  const [jamBusy, setJamBusy] = useState<boolean>(false);
+  const jamLock = useRef<boolean>(false);
+  const jamContext = useRef<JamContext | null>(null);
+
+  const [workTitleOverride, setWorkTitleOverride] = useState<string | null>(null);
+  const [studioError, setStudioError] = useState<string | null>(null);
+  const [videoProgress, setVideoProgress] = useState<{
+    elapsedSec: number;
+    totalSec: number;
+  } | null>(null);
+  const [renderedVideo, setRenderedVideo] = useState<RenderedVideoInfo | null>(null);
+  const renderedVideoUrlRef = useRef<string | null>(null);
+  const videoAbortRef = useRef<AbortController | null>(null);
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
     isPlaying: false,
@@ -230,6 +292,10 @@ export default function App() {
       if (lastRecordingUrlRef.current) {
         URL.revokeObjectURL(lastRecordingUrlRef.current);
       }
+      if (renderedVideoUrlRef.current) {
+        URL.revokeObjectURL(renderedVideoUrlRef.current);
+      }
+      videoAbortRef.current?.abort();
     };
   }, []);
 
@@ -266,6 +332,25 @@ export default function App() {
   }, [activeChannel, activeTrack]);
 
   const activeBpm = activeTrack?.bpm ?? 124;
+
+  const activeUniversalItem: UniversalRadioItem | null = useMemo(() => {
+    if (activeTrack?.universalItem) return activeTrack.universalItem;
+    if (!selectedUniversalItemId) return null;
+    return universalItems.find((it) => it.id === selectedUniversalItemId) ?? null;
+  }, [activeTrack?.universalItem, selectedUniversalItemId, universalItems]);
+
+  useEffect(() => {
+    setWorkTitleOverride(null);
+  }, [activeTrack?.id]);
+
+  const effectiveWorkTitle =
+    workTitleOverride ??
+    activeTrack?.title ??
+    activeUniversalItem?.source.ref ??
+    'HerrQünstla Jam';
+
+  const activeWorkId =
+    lastRecordingWorkId ?? activeTrack?.id ?? activeUniversalItem?.id ?? 'entwurf-lokal';
 
   const totalPersistedTracks = useMemo(() => {
     return Object.values(persistedState.uploadedTracksByChannel).reduce(
@@ -592,107 +677,460 @@ export default function App() {
       URL.revokeObjectURL(lastRecordingUrlRef.current);
       lastRecordingUrlRef.current = null;
     }
+    if (renderedVideoUrlRef.current) {
+      URL.revokeObjectURL(renderedVideoUrlRef.current);
+      renderedVideoUrlRef.current = null;
+    }
+    setRenderedVideo(null);
     setLastRecording(null);
+    setLastRecordingWorkId(null);
     setRecordingError(null);
+    setStudioError(null);
   }, []);
 
   const handleToggleRecord = useCallback(async () => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
     setRecordingError(null);
+    setStudioError(null);
 
-    if (snapshot.isRecording) {
-      const take = await engine.stopRecording();
-      if (!take) {
-        setRecordingError('Keine Audiodaten aufgenommen (Mixer-Ausgang prüfen).');
-        return;
+    try {
+      if (snapshot.isRecording) {
+        const take = await engine.stopRecording();
+        if (!take) throw new Error('Keine Audiodaten aufgenommen (Mixer-Ausgang prüfen).');
+        if (lastRecordingUrlRef.current) {
+          URL.revokeObjectURL(lastRecordingUrlRef.current);
+        }
+        if (renderedVideoUrlRef.current) {
+          URL.revokeObjectURL(renderedVideoUrlRef.current);
+          renderedVideoUrlRef.current = null;
+          setRenderedVideo(null);
+        }
+        const url = URL.createObjectURL(take.blob);
+        lastRecordingUrlRef.current = url;
+        const context = jamContext.current ?? {
+          channelId: activeChannel?.id ?? 'lichtreich',
+          bpm: activeBpm,
+          capturedAt: new Date().toISOString(),
+          input: 'deck' as const,
+        };
+        const stamp = context.capturedAt.replace(/[^0-9]/g, '').slice(0, 14);
+        const sha = await masterHash(take.blob);
+        setLastRecordingWorkId(`jam-${sha}`);
+        setLastRecording({
+          id: `rec-${stamp}`,
+          url,
+          filename: `lichtreich-${context.channelId}-${stamp}.${take.ext}`,
+          durationSec: Math.max(1, Math.round(take.durationSec)),
+          sizeBytes: take.blob.size,
+          blob: take.blob,
+          context,
+        });
+      } else {
+        jamContext.current = {
+          channelId: activeChannel?.id ?? 'lichtreich',
+          bpm: activeBpm,
+          capturedAt: new Date().toISOString(),
+          input: jamMic ? 'deck+mic' : 'deck',
+        };
+        if (jamMic) {
+          await engine.enableJamMic();
+        }
+        if (!engine.startRecording()) {
+          throw new Error('Browser unterstützt Audio-Aufnahme (MediaRecorder) hier nicht.');
+        }
       }
-      if (lastRecordingUrlRef.current) {
-        URL.revokeObjectURL(lastRecordingUrlRef.current);
-      }
-      const url = URL.createObjectURL(take.blob);
-      lastRecordingUrlRef.current = url;
-      const now = new Date();
-      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-        now.getDate()
-      ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
-        now.getMinutes()
-      ).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-      const chSlug = activeChannel?.id ?? 'lichtreich';
-      setLastRecording({
-        id: `rec-${Date.now()}`,
-        url,
-        filename: `lichtreich-${chSlug}-${stamp}.${take.ext}`,
-        durationSec: Math.max(1, Math.round(take.durationSec)),
-        sizeBytes: take.blob.size,
-        blob: take.blob,
-      });
-    } else {
-      const started = engine.startRecording();
-      if (!started) {
-        setRecordingError('Browser unterstützt Audio-Aufnahme (MediaRecorder) hier nicht.');
-      }
+    } catch (error) {
+      engine.disableJamMic();
+      setRecordingError(
+        error instanceof Error ? error.message : 'Jam-Aufnahme fehlgeschlagen.'
+      );
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
     }
-  }, [activeChannel?.id, snapshot.isRecording]);
+  }, [activeChannel?.id, activeBpm, jamMic, snapshot.isRecording]);
+
+  const handleProduceJam = useCallback(async () => {
+    if (!lastRecording || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
+    setRecordingError(null);
+    setStudioError(null);
+    try {
+      const coverUrl = activeTrack?.cover || activeChannel?.defaultCover;
+      const coverBytes = await extractCoverBytes(coverUrl);
+      const release = await makeJamRelease({
+        ...lastRecording,
+        extras: {
+          title: effectiveWorkTitle,
+          sourceKind: activeUniversalItem?.source.kind,
+          sourceRef: activeUniversalItem?.source.ref,
+          soundSpec: {
+            bpm: activeBpm,
+            groove:
+              snapshot.grooveStyle === 'auto'
+                ? snapshot.resolvedGroove
+                : snapshot.grooveStyle,
+            intensity: snapshot.intensity,
+            drive: snapshot.drive,
+            fullSpectrum: snapshot.fullSpectrum,
+            styleTags: activeUniversalItem?.soundSpec.styleTags ?? [
+              snapshot.resolvedGroove,
+              snapshot.fullSpectrum ? 'vollspektrum' : 'dry',
+            ],
+            toneSequence: activeSequence,
+          },
+          lyricsPack: activeUniversalItem
+            ? {
+                mode: activeUniversalItem.lyricsPack.mode,
+                cues: activeUniversalItem.lyricsPack.cues,
+                structuredLyrics: activeUniversalItem.lyricsPack.structuredLyrics,
+                generatorPrompt: activeUniversalItem.lyricsPack.generatorPrompt,
+              }
+            : activeTrack?.cue
+            ? { mode: 'cues', cues: [activeTrack.cue] }
+            : undefined,
+          coverBytes,
+        },
+      });
+      const url = URL.createObjectURL(release.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = release.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Release-Export fehlgeschlagen.';
+      setRecordingError(msg);
+      setStudioError(msg);
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
+    }
+  }, [
+    activeBpm,
+    activeChannel?.defaultCover,
+    activeSequence,
+    activeTrack?.cover,
+    activeTrack?.cue,
+    activeUniversalItem,
+    effectiveWorkTitle,
+    lastRecording,
+    snapshot.drive,
+    snapshot.fullSpectrum,
+    snapshot.grooveStyle,
+    snapshot.intensity,
+    snapshot.resolvedGroove,
+  ]);
 
   const handleLoadRecordingToDeck = useCallback(async () => {
-    if (!lastRecording || !activeChannel) return;
-    const blobKey = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    await saveMediaBlob(blobKey, lastRecording.blob);
-    const title = `Mitschnitt ${activeChannel.frequency} (${new Date().toLocaleTimeString('de-DE', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })})`;
-    const newTrack: RadioTrack = {
-      id: blobKey,
-      title,
-      artist: 'Live-Mitschnitt // .dev',
-      bpm: activeBpm,
-      durationSec: lastRecording.durationSec,
-      cover: activeChannel.defaultCover,
-      audioUrl: `idb://${blobKey}`,
-      toneSequence: activeChannel.toneSequence,
-      cue: `${activeChannel.band} ${activeChannel.frequency} · ${title}`,
-      isUploaded: true,
-    };
+    if (!lastRecording || !activeChannel || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
+    setRecordingError(null);
+    setStudioError(null);
+    try {
+      const blobKey = `jam-${await masterHash(lastRecording.blob)}`;
+      const existingIdx = activeChannel.tracks.findIndex((track) => track.id === blobKey);
+      if (existingIdx >= 0) {
+        const existingTrack = activeChannel.tracks[existingIdx];
+        setTrackIndexByChannel((prev) => ({
+          ...prev,
+          [activeChannel.id]: existingIdx,
+        }));
+        triggerCueAnnouncement(existingTrack.cue || activeChannel.stationCue);
+        if (engineRef.current) {
+          void engineRef.current.playTrack(existingTrack, activeChannel.pulseProfile, {
+            crossfadeSec,
+            fallbackSequence: activeChannel.toneSequence,
+          });
+        }
+        return;
+      }
 
-    const nextIdx = activeChannel.tracks.length;
-    setPersistedState((prev) => ({
-      ...prev,
-      uploadedTracksByChannel: {
-        ...prev.uploadedTracksByChannel,
-        [activeChannel.id]: [
-          ...(prev.uploadedTracksByChannel[activeChannel.id] ?? []),
-          newTrack,
-        ],
-      },
-    }));
+      await saveMediaBlob(blobKey, lastRecording.blob);
+      if (!(await loadMediaBlob(blobKey))) {
+        throw new Error(
+          'Lokale Sicherung fehlgeschlagen. Master separat herunterladen.'
+        );
+      }
 
-    setManifest((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        channels: prev.channels.map((ch) =>
-          ch.id === activeChannel.id
-            ? { ...ch, tracks: [...ch.tracks, newTrack] }
-            : ch
-        ),
+      const fallbackTitle = `Mitschnitt ${activeChannel.frequency} (${new Date().toLocaleTimeString(
+        'de-DE',
+        { hour: '2-digit', minute: '2-digit' }
+      )})`;
+      const title = workTitleOverride?.trim() || fallbackTitle;
+      const newTrack: RadioTrack = {
+        id: blobKey,
+        title,
+        artist: 'HerrQünstla // Live-Mitschnitt',
+        bpm: activeBpm,
+        durationSec: lastRecording.durationSec,
+        cover: activeTrack?.cover || activeChannel.defaultCover,
+        audioUrl: `idb://${blobKey}`,
+        toneSequence: activeSequence,
+        cue: `${activeChannel.band} ${activeChannel.frequency} · ${title}`,
+        isUploaded: true,
+        ...(activeUniversalItem ? { universalItem: activeUniversalItem } : {}),
       };
+
+      const nextIdx = activeChannel.tracks.length;
+      setPersistedState((prev) => ({
+        ...prev,
+        uploadedTracksByChannel: {
+          ...prev.uploadedTracksByChannel,
+          [activeChannel.id]: [
+            ...(prev.uploadedTracksByChannel[activeChannel.id] ?? []),
+            newTrack,
+          ],
+        },
+      }));
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) =>
+            ch.id === activeChannel.id
+              ? { ...ch, tracks: [...ch.tracks, newTrack] }
+              : ch
+          ),
+        };
+      });
+
+      setTrackIndexByChannel((prev) => ({
+        ...prev,
+        [activeChannel.id]: nextIdx,
+      }));
+
+      triggerCueAnnouncement(newTrack.cue || activeChannel.stationCue);
+      if (engineRef.current) {
+        void engineRef.current.playTrack(newTrack, activeChannel.pulseProfile, {
+          crossfadeSec,
+          fallbackSequence: activeSequence,
+        });
+      }
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Lokale Sicherung fehlgeschlagen.';
+      setRecordingError(msg);
+      setStudioError(msg);
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
+    }
+  }, [
+    activeBpm,
+    activeChannel,
+    activeSequence,
+    activeTrack?.cover,
+    activeUniversalItem,
+    crossfadeSec,
+    lastRecording,
+    triggerCueAnnouncement,
+    workTitleOverride,
+  ]);
+
+  const handleSendToRadio = useCallback(() => {
+    if (lastRecording) {
+      void handleLoadRecordingToDeck();
+      return;
+    }
+    if (!activeChannel || !activeTrack || !engineRef.current) return;
+    triggerCueAnnouncement(activeTrack.cue || activeChannel.stationCue);
+    void engineRef.current.playTrack(activeTrack, activeChannel.pulseProfile, {
+      crossfadeSec,
+      fallbackSequence: activeSequence,
     });
+  }, [
+    activeChannel,
+    activeSequence,
+    activeTrack,
+    crossfadeSec,
+    handleLoadRecordingToDeck,
+    lastRecording,
+    triggerCueAnnouncement,
+  ]);
 
-    setTrackIndexByChannel((prev) => ({
-      ...prev,
-      [activeChannel.id]: nextIdx,
-    }));
-
-    triggerCueAnnouncement(newTrack.cue || activeChannel.stationCue);
-    if (engineRef.current) {
-      void engineRef.current.playTrack(newTrack, activeChannel.pulseProfile, {
-        crossfadeSec,
-        fallbackSequence: activeChannel.toneSequence,
+  const handleExportMixBundle = useCallback(() => {
+    if (!activeChannel) return;
+    setStudioError(null);
+    const payload: MixSessionPayload = {
+      schema: 'herrquenstla.mix-session/1',
+      exportedAt: new Date().toISOString(),
+      workId: activeWorkId,
+      title: effectiveWorkTitle,
+      channelId: activeChannel.id,
+      bpm: activeBpm,
+      grooveStyle: snapshot.grooveStyle,
+      intensity: snapshot.intensity,
+      drive: snapshot.drive,
+      fullSpectrum: snapshot.fullSpectrum,
+      laneMixer: snapshot.laneMixer,
+      toneSequence: activeSequence,
+      ...(activeUniversalItem ? { universalItemId: activeUniversalItem.id } : {}),
+    };
+    const encoder = new TextEncoder();
+    const entries: { name: string; bytes: Uint8Array }[] = [
+      {
+        name: 'mix-session.json',
+        bytes: encoder.encode(JSON.stringify(payload, null, 2)),
+      },
+    ];
+    if (activeUniversalItem?.lyricsPack.structuredLyrics?.trim()) {
+      entries.push({
+        name: 'lyrics.txt',
+        bytes: encoder.encode(activeUniversalItem.lyricsPack.structuredLyrics.trim()),
       });
     }
-  }, [activeBpm, activeChannel, crossfadeSec, lastRecording, triggerCueAnnouncement]);
+    const zipBlob = zipStore(entries);
+    const slug =
+      effectiveWorkTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 28) || 'herrquenstla';
+    const url = URL.createObjectURL(zipBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${slug}-mix-session.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }, [
+    activeBpm,
+    activeChannel,
+    activeSequence,
+    activeUniversalItem,
+    activeWorkId,
+    effectiveWorkTitle,
+    snapshot.drive,
+    snapshot.fullSpectrum,
+    snapshot.grooveStyle,
+    snapshot.intensity,
+    snapshot.laneMixer,
+  ]);
+
+  const handleImportMixSession = useCallback(
+    (session: MixSessionPayload) => {
+      const engine = engineRef.current;
+      if (!engine || !activeChannel || !activeTrack) return;
+      setStudioError(null);
+      const clampedBpm = Math.max(60, Math.min(180, session.bpm));
+      engine.updateBpm(clampedBpm);
+      engine.setGrooveStyle(session.grooveStyle);
+      engine.setIntensity(session.intensity);
+      engine.setDrive(session.drive);
+      engine.setFullSpectrum(session.fullSpectrum);
+      engine.setLaneConfig('core', session.laneMixer.core);
+      engine.setLaneConfig('grid', session.laneMixer.grid);
+      engine.setLaneConfig('shear', session.laneMixer.shear);
+      engine.setLaneConfig('pulse', session.laneMixer.pulse);
+      engine.updateSequence(session.toneSequence);
+      setWorkTitleOverride(session.title);
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex
+                  ? {
+                      ...tr,
+                      bpm: clampedBpm,
+                      toneSequence: [...session.toneSequence],
+                    }
+                  : tr
+              ),
+            };
+          }),
+        };
+      });
+      triggerCueAnnouncement(`MIX GELADEN // ${session.title} · ${clampedBpm} BPM`);
+    },
+    [activeChannel, activeTrack, activeTrackIndex, triggerCueAnnouncement]
+  );
+
+  const handleRenderVideo = useCallback(async () => {
+    if (!lastRecording || !activeChannel || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
+    setStudioError(null);
+
+    const controller = new AbortController();
+    videoAbortRef.current = controller;
+    setVideoProgress({ elapsedSec: 0, totalSec: Math.max(1, lastRecording.durationSec) });
+
+    try {
+      const result = await renderWorkVideo({
+        audioBlob: lastRecording.blob,
+        title: effectiveWorkTitle,
+        workId: activeWorkId,
+        channelLabel: `${activeChannel.band} ${activeChannel.frequency} ${activeChannel.name}`,
+        bpm: activeBpm,
+        grooveLabel:
+          snapshot.grooveStyle === 'auto'
+            ? snapshot.resolvedGroove
+            : snapshot.grooveStyle,
+        coverUrl: activeTrack?.cover || activeChannel.defaultCover,
+        cueLine:
+          activeUniversalItem?.lyricsPack.cues[0] ||
+          activeTrack?.cue ||
+          activeChannel.stationCue,
+        signal: controller.signal,
+        onProgress: (elapsedSec, totalSec) => {
+          setVideoProgress({ elapsedSec, totalSec });
+        },
+      });
+
+      if (renderedVideoUrlRef.current) {
+        URL.revokeObjectURL(renderedVideoUrlRef.current);
+      }
+      const url = URL.createObjectURL(result.blob);
+      renderedVideoUrlRef.current = url;
+      setRenderedVideo({
+        url,
+        filename: result.filename,
+        durationSec: result.durationSec,
+        sizeBytes: result.blob.size,
+      });
+    } catch (error) {
+      setStudioError(
+        error instanceof Error ? error.message : 'Lokales Video-Rendering fehlgeschlagen.'
+      );
+    } finally {
+      videoAbortRef.current = null;
+      setVideoProgress(null);
+      jamLock.current = false;
+      setJamBusy(false);
+    }
+  }, [
+    activeBpm,
+    activeChannel,
+    activeTrack?.cover,
+    activeTrack?.cue,
+    activeUniversalItem?.lyricsPack.cues,
+    activeWorkId,
+    effectiveWorkTitle,
+    lastRecording,
+    snapshot.grooveStyle,
+    snapshot.resolvedGroove,
+  ]);
+
+  const handleCancelVideo = useCallback(() => {
+    videoAbortRef.current?.abort();
+  }, []);
 
   const handleSelectPreset = useCallback(
     (preset: SequencePreset) => {
@@ -1230,6 +1668,8 @@ export default function App() {
               recordingSec={snapshot.recordingSec}
               lastRecording={lastRecording}
               recordingError={recordingError}
+              jamMic={jamMic}
+              jamBusy={jamBusy}
               onTogglePlay={handleTogglePlay}
               onNextTrack={handleNextTrack}
               onSelectTrack={handleSelectTrack}
@@ -1238,6 +1678,8 @@ export default function App() {
               onChangeCrossfade={handleChangeCrossfade}
               onChangeVolume={handleChangeVolume}
               onToggleRecord={() => void handleToggleRecord()}
+              onChangeJamMic={setJamMic}
+              onProduceJam={() => void handleProduceJam()}
               onLoadRecordingToDeck={() => void handleLoadRecordingToDeck()}
               onClearRecording={handleClearRecording}
             />
@@ -1340,6 +1782,34 @@ export default function App() {
             />
           </div>
         </section>
+
+        <ProductionStudioBar
+          workTitle={effectiveWorkTitle}
+          onChangeWorkTitle={setWorkTitleOverride}
+          activeWorkId={activeWorkId}
+          activeChannel={activeChannel}
+          activeTrack={activeTrack}
+          activeItem={activeUniversalItem}
+          bpm={activeBpm}
+          grooveStyle={snapshot.grooveStyle}
+          resolvedGroove={snapshot.resolvedGroove}
+          intensity={snapshot.intensity}
+          drive={snapshot.drive}
+          fullSpectrum={snapshot.fullSpectrum}
+          laneMixer={snapshot.laneMixer}
+          activeSequence={activeSequence}
+          lastRecording={lastRecording}
+          jamBusy={jamBusy}
+          videoProgress={videoProgress}
+          renderedVideo={renderedVideo}
+          studioError={studioError}
+          onSendToRadio={handleSendToRadio}
+          onProduceTrackZip={() => void handleProduceJam()}
+          onExportMixBundle={handleExportMixBundle}
+          onImportMixSession={handleImportMixSession}
+          onRenderVideo={() => void handleRenderVideo()}
+          onCancelVideo={handleCancelVideo}
+        />
 
         <footer className="border-t border-[#242422] px-4 py-3 bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#787872]">
           <div className="flex items-center gap-2">
