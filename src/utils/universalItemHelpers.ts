@@ -7,6 +7,44 @@ import type {
 
 export const DEFAULT_SEED_UNIVERSAL_ITEMS: UniversalRadioItem[] = [
   {
+    id: 'qwm-seejam-ind-002',
+    source: {
+      kind: 'url',
+      ref: 'https://soundcloud.com/stefan-busse-860671300/jam-am-see-with-josh-and-cavindra',
+      extractedEssence:
+        'Erweiterte SoundCloud-Session „Jam am See with Josh and Cavindra“: Offener See-Jam wird in ein gesteigertes 4-Spur-Hybrid aus schwerem Industrial-Druck und verschlepptem Trip-Hop-/Hip-Hop-Pocket überführt.',
+    },
+    soundSpec: {
+      channelId: 'ch-02-schnittkante',
+      bpm: 112,
+      styleTags: [
+        'industrial',
+        'trip-hop',
+        'hip-hop boom-bap',
+        'heavy overdrive kick',
+        'metallic shear T13-T18',
+        '4-spur steigerung',
+      ],
+      toneSequence: [1, 7, 13, 19, 2, 10, 15, 22, 1, 9, 16, 20, 4, 14, 18, 28],
+      cutEdgeNote:
+        '112 BPM Hybrid-Raster: Schwere CORE-Sub-Kicks (T01/T02) und Swing-Trip-Hop-Tasche treffen auf ungeschönte Industrial-Scherungen (T13–T18) über alle 4 DJ-Spuren.',
+    },
+    lyricsPack: {
+      mode: 'kuno-lyrics',
+      voiceEnabled: false,
+      cues: [
+        '[ID] JAM AM SEE // INDUSTRIAL × TRIP-HOP',
+        '[SPUR] 01 CORE + 02 GRID + 03 SHEAR + 04 PULSE',
+        '[CUT] SCHWERE TASCHE · HARTE KANTE · 112 BPM',
+        '[END] SEE-EXPANSION VOLL AUSGESTEUERT',
+      ],
+      structuredLyrics:
+        '[INTRO]\nAm See. Schweres Eisen im Wasser.\nVier Spuren ziehen an.\n\n[VERSE 1]\nJosh hält den Sub.\nCavindra schneidet quer.\nTrip-Hop-Tasche kippt in Industrial-Takt.\n\n[BREAK]\nKeine Welle weich.\nNur Drive, Kick und Schnitt.\n\n[OUTRO]\nAlle Spuren offen. Ende.',
+      generatorPrompt:
+        '112 bpm, gritty industrial trip-hop hip-hop crossover, heavy saturated sub kick, crisp swung boom-bap snare, raw metallic modular shear, Berlin warehouse pressure, dry analog mix, no pop vocals',
+    },
+  },
+  {
     id: 'qwm-seejam-001',
     source: {
       kind: 'url',

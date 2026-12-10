@@ -3,7 +3,8 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { RadioAudioEngine, type EngineSnapshot } from './audio/RadioAudioEngine';
 import { ChannelSelector } from './components/ChannelSelector';
 import { CoverDisplay } from './components/CoverDisplay';
-import { DeckControls } from './components/DeckControls';
+import { DeckControls, type RecordedTakeInfo } from './components/DeckControls';
+import { DjSpurMixer } from './components/DjSpurMixer';
 import { DropZoneUploader, type DroppedMediaPayload } from './components/DropZoneUploader';
 import { StationCueTicker } from './components/StationCueTicker';
 import { ToneMatrix30 } from './components/ToneMatrix30';
@@ -15,9 +16,11 @@ import { UniversalItemInspector } from './components/UniversalItemInspector';
 import { SEQUENCES_30, type SequencePreset } from './sequencer30';
 import type { ToneSpec30 } from './tones30';
 import type {
+  GrooveStyle,
   RadioChannel,
   RadioManifest,
   RadioTrack,
+  SpurLaneId,
   UniversalRadioItem,
 } from './types/radio';
 import {
@@ -188,6 +191,10 @@ export default function App() {
   const [cueText, setCueText] = useState<string>('');
   const [cueKey, setCueKey] = useState<number>(0);
 
+  const [lastRecording, setLastRecording] = useState<RecordedTakeInfo | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const lastRecordingUrlRef = useRef<string | null>(null);
+
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
     isPlaying: false,
     isLoading: false,
@@ -197,7 +204,34 @@ export default function App() {
     isCrossfading: false,
     activeToneId: null,
     activeStepIndex: 0,
+    intensity: 3,
+    drive: 0.35,
+    grooveStyle: 'auto',
+    resolvedGroove: 'techno',
+    laneMixer: {
+      core: { muted: false, level: 0.9 },
+      grid: { muted: false, level: 0.85 },
+      shear: { muted: false, level: 0.8 },
+      pulse: { muted: false, level: 0.85 },
+    },
+    laneActive: {
+      core: false,
+      grid: false,
+      shear: false,
+      pulse: false,
+    },
+    isRecording: false,
+    recordingSec: 0,
+    fullSpectrum: true,
   });
+
+  useEffect(() => {
+    return () => {
+      if (lastRecordingUrlRef.current) {
+        URL.revokeObjectURL(lastRecordingUrlRef.current);
+      }
+    };
+  }, []);
 
   const engineRef = useRef<RadioAudioEngine | null>(null);
   const volumeRef = useRef<number>(volume);
@@ -526,9 +560,139 @@ export default function App() {
     engineRef.current?.setVolume(vol);
   }, []);
 
+  const handleChangeIntensity = useCallback((level: 1 | 2 | 3 | 4) => {
+    engineRef.current?.setIntensity(level);
+  }, []);
+
+  const handleChangeDrive = useCallback((nextDrive: number) => {
+    engineRef.current?.setDrive(nextDrive);
+  }, []);
+
+  const handleChangeGrooveStyle = useCallback((style: GrooveStyle) => {
+    engineRef.current?.setGrooveStyle(style);
+  }, []);
+
+  const handleChangeLane = useCallback(
+    (lane: SpurLaneId, patch: Partial<{ muted: boolean; level: number }>) => {
+      engineRef.current?.setLaneConfig(lane, patch);
+    },
+    []
+  );
+
+  const handleToggleFullSpectrum = useCallback(() => {
+    engineRef.current?.setFullSpectrum(!snapshot.fullSpectrum);
+  }, [snapshot.fullSpectrum]);
+
   const handlePreviewTone = useCallback((tone: ToneSpec30) => {
     engineRef.current?.previewTone(tone.id);
   }, []);
+
+  const handleClearRecording = useCallback(() => {
+    if (lastRecordingUrlRef.current) {
+      URL.revokeObjectURL(lastRecordingUrlRef.current);
+      lastRecordingUrlRef.current = null;
+    }
+    setLastRecording(null);
+    setRecordingError(null);
+  }, []);
+
+  const handleToggleRecord = useCallback(async () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setRecordingError(null);
+
+    if (snapshot.isRecording) {
+      const take = await engine.stopRecording();
+      if (!take) {
+        setRecordingError('Keine Audiodaten aufgenommen (Mixer-Ausgang prüfen).');
+        return;
+      }
+      if (lastRecordingUrlRef.current) {
+        URL.revokeObjectURL(lastRecordingUrlRef.current);
+      }
+      const url = URL.createObjectURL(take.blob);
+      lastRecordingUrlRef.current = url;
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+        now.getDate()
+      ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
+        now.getMinutes()
+      ).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+      const chSlug = activeChannel?.id ?? 'lichtreich';
+      setLastRecording({
+        id: `rec-${Date.now()}`,
+        url,
+        filename: `lichtreich-${chSlug}-${stamp}.${take.ext}`,
+        durationSec: Math.max(1, Math.round(take.durationSec)),
+        sizeBytes: take.blob.size,
+        blob: take.blob,
+      });
+    } else {
+      const started = engine.startRecording();
+      if (!started) {
+        setRecordingError('Browser unterstützt Audio-Aufnahme (MediaRecorder) hier nicht.');
+      }
+    }
+  }, [activeChannel?.id, snapshot.isRecording]);
+
+  const handleLoadRecordingToDeck = useCallback(async () => {
+    if (!lastRecording || !activeChannel) return;
+    const blobKey = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    await saveMediaBlob(blobKey, lastRecording.blob);
+    const title = `Mitschnitt ${activeChannel.frequency} (${new Date().toLocaleTimeString('de-DE', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })})`;
+    const newTrack: RadioTrack = {
+      id: blobKey,
+      title,
+      artist: 'Live-Mitschnitt // .dev',
+      bpm: activeBpm,
+      durationSec: lastRecording.durationSec,
+      cover: activeChannel.defaultCover,
+      audioUrl: `idb://${blobKey}`,
+      toneSequence: activeChannel.toneSequence,
+      cue: `${activeChannel.band} ${activeChannel.frequency} · ${title}`,
+      isUploaded: true,
+    };
+
+    const nextIdx = activeChannel.tracks.length;
+    setPersistedState((prev) => ({
+      ...prev,
+      uploadedTracksByChannel: {
+        ...prev.uploadedTracksByChannel,
+        [activeChannel.id]: [
+          ...(prev.uploadedTracksByChannel[activeChannel.id] ?? []),
+          newTrack,
+        ],
+      },
+    }));
+
+    setManifest((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        channels: prev.channels.map((ch) =>
+          ch.id === activeChannel.id
+            ? { ...ch, tracks: [...ch.tracks, newTrack] }
+            : ch
+        ),
+      };
+    });
+
+    setTrackIndexByChannel((prev) => ({
+      ...prev,
+      [activeChannel.id]: nextIdx,
+    }));
+
+    triggerCueAnnouncement(newTrack.cue || activeChannel.stationCue);
+    if (engineRef.current) {
+      void engineRef.current.playTrack(newTrack, activeChannel.pulseProfile, {
+        crossfadeSec,
+        fallbackSequence: activeChannel.toneSequence,
+      });
+    }
+  }, [activeBpm, activeChannel, crossfadeSec, lastRecording, triggerCueAnnouncement]);
 
   const handleSelectPreset = useCallback(
     (preset: SequencePreset) => {
@@ -585,6 +749,35 @@ export default function App() {
       });
     },
     [activeChannel, activeSequence, activeTrack, activeTrackIndex]
+  );
+
+  const handleUpdateFullSequence = useCallback(
+    (nextSeq: (number | null)[]) => {
+      if (!activeChannel || !activeTrack || nextSeq.length === 0) return;
+      engineRef.current?.updateSequence(nextSeq);
+
+      setManifest((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          channels: prev.channels.map((ch) => {
+            if (ch.id !== activeChannel.id) return ch;
+            return {
+              ...ch,
+              tracks: ch.tracks.map((tr, idx) =>
+                idx === activeTrackIndex ? { ...tr, toneSequence: [...nextSeq] } : tr
+              ),
+            };
+          }),
+        };
+      });
+      triggerCueAnnouncement(
+        nextSeq.length >= 30
+          ? 'VOLLSPEKTRUM +++30 SEQUENZ GELADEN (T01–T30)'
+          : `${nextSeq.length}-STEP SEQUENZ AKTUALISIERT`
+      );
+    },
+    [activeChannel, activeTrack, activeTrackIndex, triggerCueAnnouncement]
   );
 
   const handleToggleTts = useCallback(() => {
@@ -799,6 +992,7 @@ export default function App() {
       triggerCueAnnouncement(cue, item.lyricsPack.voiceEnabled);
 
       if (engineRef.current) {
+        engineRef.current.setGrooveStyle('auto');
         void engineRef.current.playTrack(trackToPlay, targetChannel.pulseProfile, {
           crossfadeSec,
           fallbackSequence: item.soundSpec.toneSequence,
@@ -823,6 +1017,7 @@ export default function App() {
             lyricMode: payload.lyricMode,
             voiceEnabled: payload.voiceEnabled,
             preferredChannelId: payload.preferredChannelId,
+            styleExpansion: payload.styleExpansion ?? [],
             imageBase64: payload.imageBase64,
             imageMimeType: payload.imageMimeType,
           }),
@@ -1031,6 +1226,10 @@ export default function App() {
               bpm={activeBpm}
               crossfadeSec={crossfadeSec}
               volume={volume}
+              isRecording={snapshot.isRecording}
+              recordingSec={snapshot.recordingSec}
+              lastRecording={lastRecording}
+              recordingError={recordingError}
               onTogglePlay={handleTogglePlay}
               onNextTrack={handleNextTrack}
               onSelectTrack={handleSelectTrack}
@@ -1038,6 +1237,9 @@ export default function App() {
               onChangeBpm={handleChangeBpm}
               onChangeCrossfade={handleChangeCrossfade}
               onChangeVolume={handleChangeVolume}
+              onToggleRecord={() => void handleToggleRecord()}
+              onLoadRecordingToDeck={() => void handleLoadRecordingToDeck()}
+              onClearRecording={handleClearRecording}
             />
 
             <div className="mt-auto border-t border-[#242422]">
@@ -1065,6 +1267,24 @@ export default function App() {
                 signalMode={snapshot.signalMode}
                 activeToneLabel={snapshot.activeToneLabel}
                 analyser={engineRef.current?.getAnalyser() ?? null}
+                fullSpectrum={snapshot.fullSpectrum}
+                onToggleFullSpectrum={handleToggleFullSpectrum}
+              />
+
+              <DjSpurMixer
+                intensity={snapshot.intensity}
+                drive={snapshot.drive}
+                grooveStyle={snapshot.grooveStyle}
+                resolvedGroove={snapshot.resolvedGroove}
+                laneMixer={snapshot.laneMixer}
+                laneActive={snapshot.laneActive}
+                currentSequence={activeSequence}
+                activeStepIndex={snapshot.activeStepIndex ?? 0}
+                isPlaying={snapshot.isPlaying}
+                onChangeIntensity={handleChangeIntensity}
+                onChangeDrive={handleChangeDrive}
+                onChangeGrooveStyle={handleChangeGrooveStyle}
+                onChangeLane={handleChangeLane}
               />
 
               <ToneMatrix30
@@ -1075,6 +1295,7 @@ export default function App() {
                 onPreviewTone={handlePreviewTone}
                 onSelectPreset={handleSelectPreset}
                 onToggleStepTone={handleToggleStepTone}
+                onUpdateFullSequence={handleUpdateFullSequence}
               />
 
               <StationCueTicker

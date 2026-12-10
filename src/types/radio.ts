@@ -1,5 +1,22 @@
 export type PulseProfile = 'techno' | 'schnittkante' | 'triphop' | 'skabruch';
 
+export type GrooveStyle =
+  | 'auto'
+  | 'techno'
+  | 'industrial'
+  | 'triphop'
+  | 'hiphop'
+  | 'skabruch';
+
+export type SpurLaneId = 'core' | 'grid' | 'shear' | 'pulse';
+
+export interface SpurLaneConfig {
+  muted: boolean;
+  level: number; // 0..1
+}
+
+export type SpurMixerState = Record<SpurLaneId, SpurLaneConfig>;
+
 export type InputSourceKind = 'photo' | 'url' | 'notebook' | 'topic';
 export type LyricMode = 'off' | 'cues' | 'kuno-lyrics';
 

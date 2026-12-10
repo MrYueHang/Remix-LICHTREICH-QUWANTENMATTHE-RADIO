@@ -10,6 +10,8 @@ export interface PersistedRadioState {
   trackIndexByChannel?: Record<string, number>;
   crossfadeSec?: number;
   volume?: number;
+  fullness?: number;
+  autoBuild?: boolean;
   uploadedTracksByChannel: Record<string, RadioTrack[]>;
   customCoverByChannel: Record<string, string>;
   universalItems?: UniversalRadioItem[];
@@ -40,6 +42,8 @@ export function loadPersistedRadioState(): PersistedRadioState {
       trackIndexByChannel: parsed.trackIndexByChannel ?? {},
       crossfadeSec: typeof parsed.crossfadeSec === 'number' ? parsed.crossfadeSec : undefined,
       volume: typeof parsed.volume === 'number' ? parsed.volume : undefined,
+      fullness: typeof parsed.fullness === 'number' ? parsed.fullness : undefined,
+      autoBuild: typeof parsed.autoBuild === 'boolean' ? parsed.autoBuild : undefined,
       uploadedTracksByChannel: parsed.uploadedTracksByChannel ?? {},
       customCoverByChannel: parsed.customCoverByChannel ?? {},
       universalItems: [...missingSeeds, ...existingItems],

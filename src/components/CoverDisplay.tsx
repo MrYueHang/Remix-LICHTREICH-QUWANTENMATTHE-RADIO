@@ -11,6 +11,8 @@ interface CoverDisplayProps {
   signalMode: SignalSourceMode;
   activeToneLabel?: string;
   analyser: AnalyserNode | null;
+  fullSpectrum: boolean;
+  onToggleFullSpectrum: () => void;
 }
 
 export const CoverDisplay: React.FC<CoverDisplayProps> = ({
@@ -21,6 +23,8 @@ export const CoverDisplay: React.FC<CoverDisplayProps> = ({
   signalMode,
   activeToneLabel,
   analyser,
+  fullSpectrum,
+  onToggleFullSpectrum,
 }) => {
   const [imgError, setImgError] = useState(false);
   const coverSrc = track?.cover || channel.defaultCover;
@@ -126,6 +130,8 @@ export const CoverDisplay: React.FC<CoverDisplayProps> = ({
         isPlaying={isPlaying}
         signalMode={signalMode}
         activeToneLabel={activeToneLabel}
+        fullSpectrum={fullSpectrum}
+        onToggleFullSpectrum={onToggleFullSpectrum}
       />
     </div>
   );

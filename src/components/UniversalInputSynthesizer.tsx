@@ -27,6 +27,7 @@ export interface SynthesizeRequestPayload {
   lyricMode: LyricMode;
   voiceEnabled: boolean;
   preferredChannelId: string;
+  styleExpansion?: string[];
   imageBase64?: string;
   imageMimeType?: string;
   imageDataUrl?: string;
@@ -55,6 +56,14 @@ const LYRIC_MODES: { mode: LyricMode; label: string }[] = [
   { mode: 'off', label: 'Off (Pur)' },
   { mode: 'cues', label: 'Funk-Cues' },
   { mode: 'kuno-lyrics', label: 'Kuno-Lyrics' },
+];
+
+const STIL_EXPANSION_OPTIONS: { id: string; label: string; tag: string }[] = [
+  { id: 'industrial', label: '+ Industrial', tag: 'industrial' },
+  { id: 'triphop-hiphop', label: '+ Trip-Hop / Hip-Hop', tag: 'trip-hop, hip-hop' },
+  { id: 'techno', label: '+ Berlin Techno', tag: 'dry berlin techno' },
+  { id: 'ska', label: '+ Ska-Bruch', tag: 'ska-offbeat bruch' },
+  { id: 'steigerung', label: '+ Gesteigert / Voll', tag: 'gesteigert voller, 4-spur druck' },
 ];
 
 function extractNotebookText(filename: string, rawText: string): string {
@@ -140,6 +149,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
   const [lyricMode, setLyricMode] = useState<LyricMode>('cues');
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
   const [preferredChannelId, setPreferredChannelId] = useState<string>('auto');
+  const [selectedExpansions, setSelectedExpansions] = useState<string[]>([]);
 
   const [urlInput, setUrlInput] = useState<string>('');
   const [topicRef, setTopicRef] = useState<string>('');
@@ -235,6 +245,10 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
       }
     }
 
+    const expandedTags = STIL_EXPANSION_OPTIONS.filter((opt) =>
+      selectedExpansions.includes(opt.id)
+    ).map((opt) => opt.tag);
+
     await onSynthesize({
       kind,
       ref,
@@ -242,6 +256,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
       lyricMode,
       voiceEnabled: lyricMode === 'off' ? false : voiceEnabled,
       preferredChannelId,
+      styleExpansion: expandedTags,
       ...(kind === 'photo'
         ? {
             imageBase64: photoBase64,
@@ -382,14 +397,14 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
           <div className="space-y-2">
             <div>
               <label htmlFor="universal-url-input" className="block text-[11px] text-[#787872] mb-1">
-                Ziel-URL (Artikel, Manifest, Projektseite)
+                Ziel-URL (SoundCloud, Web-Zine, Artikel — Tracking-Params werden bereinigt)
               </label>
               <input
                 id="universal-url-input"
                 type="url"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="https://..."
+                placeholder="https://soundcloud.com/... oder https://..."
                 className="w-full px-3 py-2 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] placeholder:text-[#52524E] focus:outline-none focus:border-[#F4F4F0]"
               />
             </div>
@@ -397,7 +412,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
               type="text"
               value={notesContent}
               onChange={(e) => setNotesContent(e.target.value)}
-              placeholder="Optional: Blickwinkel / Schnittkante vorgeben…"
+              placeholder="Optional: Stil-Richtung / Schnittkante vorgeben (z. B. Industrial + Trip-Hop)…"
               className="w-full px-3 py-2 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] placeholder:text-[#52524E] focus:outline-none focus:border-[#F4F4F0]"
             />
           </div>
@@ -472,11 +487,21 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
               <label htmlFor="universal-json-input" className="text-[11px] text-[#787872]">
                 UniversalRadioItem-JSON direkt einspeisen
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[0], null, 2));
+                    setLocalValidationError(null);
+                  }}
+                  className="px-2 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
+                >
+                  See × Ind/HipHop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[1], null, 2));
                     setLocalValidationError(null);
                   }}
                   className="px-2 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
@@ -486,7 +511,7 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
                 <button
                   type="button"
                   onClick={() => {
-                    setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[1], null, 2));
+                    setJsonInput(JSON.stringify(DEFAULT_SEED_UNIVERSAL_ITEMS[2], null, 2));
                     setLocalValidationError(null);
                   }}
                   className="px-2 py-0.5 text-[11px] border border-[#2C2C2A] bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
@@ -506,58 +531,92 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
           </div>
         )}
 
-        {/* LyricMode + Channel Target (hidden in direct JSON mode) */}
+        {/* Stil-Expansion + LyricMode + Channel Target (hidden in direct JSON mode) */}
         {kind !== 'json' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#1E1E1C]">
+          <div className="space-y-3 pt-2 border-t border-[#1E1E1C]">
             <div>
               <span className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5">
-                Text / Lyric-Modus
+                Stil-Expansion (4-Spur DJ-Tool Steuerung)
               </span>
-              <div className="grid grid-cols-3 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
-                {LYRIC_MODES.map((item) => {
-                  const active = lyricMode === item.mode;
+              <div className="flex flex-wrap gap-1.5">
+                {STIL_EXPANSION_OPTIONS.map((opt) => {
+                  const active = selectedExpansions.includes(opt.id);
                   return (
                     <button
-                      key={item.mode}
+                      key={opt.id}
                       type="button"
-                      onClick={() => setLyricMode(item.mode)}
+                      onClick={() =>
+                        setSelectedExpansions((prev) =>
+                          prev.includes(opt.id)
+                            ? prev.filter((id) => id !== opt.id)
+                            : [...prev, opt.id]
+                        )
+                      }
                       aria-pressed={active}
-                      className={`px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-2 py-1 text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                         active
-                          ? 'bg-[#F4F4F0] text-[#0A0A0A]'
-                          : 'bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0]'
+                          ? 'bg-[#D98218] border-[#D98218] text-[#0A0A0A]'
+                          : 'bg-[#111110] border-[#2C2C2A] text-[#A8A8A0] hover:text-[#F4F4F0] hover:border-[#F4F4F0]'
                       }`}
                     >
-                      {item.label}
+                      {opt.label}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="universal-channel-select"
-                className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5"
-              >
-                Ziel-Kanal
-              </label>
-              <select
-                id="universal-channel-select"
-                value={preferredChannelId}
-                onChange={(e) => setPreferredChannelId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] focus:outline-none focus:border-[#F4F4F0]"
-              >
-                <option value="auto">Auto (Frequenz wählen)</option>
-                <option value={activeChannelId}>
-                  Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'FM'})
-                </option>
-                {channels.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    {ch.band} {ch.frequency} — {ch.name}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <span className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5">
+                  Text / Lyric-Modus
+                </span>
+                <div className="grid grid-cols-3 border border-[#2C2C2A] bg-[#111110] divide-x divide-[#2C2C2A]">
+                  {LYRIC_MODES.map((item) => {
+                    const active = lyricMode === item.mode;
+                    return (
+                      <button
+                        key={item.mode}
+                        type="button"
+                        onClick={() => setLyricMode(item.mode)}
+                        aria-pressed={active}
+                        className={`px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#F4F4F0] text-[#0A0A0A]'
+                            : 'bg-[#111110] text-[#A8A8A0] hover:text-[#F4F4F0]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="universal-channel-select"
+                  className="block text-[11px] font-semibold text-[#A8A8A0] mb-1.5"
+                >
+                  Ziel-Kanal
+                </label>
+                <select
+                  id="universal-channel-select"
+                  value={preferredChannelId}
+                  onChange={(e) => setPreferredChannelId(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] focus:outline-none focus:border-[#F4F4F0]"
+                >
+                  <option value="auto">Auto (Frequenz wählen)</option>
+                  <option value={activeChannelId}>
+                    Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'FM'})
                   </option>
-                ))}
-              </select>
+                  {channels.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.band} {ch.frequency} — {ch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         )}

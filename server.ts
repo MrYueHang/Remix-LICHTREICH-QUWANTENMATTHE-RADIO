@@ -80,6 +80,57 @@ function isBlockedPrivateHost(hostname: string): boolean {
   return false;
 }
 
+const TRACKING_QUERY_PARAMS = new Set([
+  'si',
+  'fbclid',
+  'gclid',
+  'mc_cid',
+  'mc_eid',
+  'igshid',
+]);
+
+function extractUrlMetadataHints(rawUrl: string): {
+  cleanUrl: string;
+  host: string;
+  segments: string[];
+  readableTitleHint: string;
+} {
+  try {
+    const parsed = new URL(rawUrl);
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (TRACKING_QUERY_PARAMS.has(key.toLowerCase()) || key.toLowerCase().startsWith('utm_')) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    const cleanUrl = parsed.toString();
+    const rawSegments = parsed.pathname
+      .split('/')
+      .map((s) => decodeURIComponent(s).trim())
+      .filter(Boolean);
+    const cleanedWords = rawSegments.map((seg) =>
+      seg
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\d{6,}\b/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ).filter(Boolean);
+
+    return {
+      cleanUrl,
+      host: parsed.hostname.replace(/^www\./i, ''),
+      segments: rawSegments,
+      readableTitleHint: cleanedWords.join(' — '),
+    };
+  } catch {
+    return {
+      cleanUrl: rawUrl,
+      host: '',
+      segments: [],
+      readableTitleHint: rawUrl,
+    };
+  }
+}
+
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -204,6 +255,7 @@ async function startServer() {
         lyricMode?: string;
         voiceEnabled?: boolean;
         preferredChannelId?: string;
+        styleExpansion?: unknown;
         imageBase64?: string;
         imageMimeType?: string;
       };
@@ -217,6 +269,13 @@ async function startServer() {
         typeof body.preferredChannelId === 'string' && VALID_CHANNEL_IDS.has(body.preferredChannelId)
           ? body.preferredChannelId
           : 'auto';
+      const styleExpansion = Array.isArray(body.styleExpansion)
+        ? body.styleExpansion
+            .map((s) => (typeof s === 'string' ? s.trim() : ''))
+            .filter(Boolean)
+            .map((s) => s.slice(0, 48))
+            .slice(0, 6)
+        : [];
 
       if (!VALID_KINDS.has(kind)) {
         res.status(400).json({ error: 'Ungültiger Quelltyp (photo, url, notebook oder topic erwartet).' });
@@ -262,17 +321,24 @@ async function startServer() {
       const ai = getGeminiClient();
 
       let urlExtractedSummary = '';
+      let urlHints: ReturnType<typeof extractUrlMetadataHints> | null = null;
       if (kind === 'url') {
-        const urlPrompt = `Analysiere die Seite unter ${ref}. Fasse in 4 bis 6 präzisen deutschen Sätzen zusammen, worum es inhaltlich geht, welche Ästhetik/Spannung/Kernaussage dort steckt und welche Begriffe zentral sind. Keine Floskeln.`;
-        const urlResponse = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: urlPrompt,
-          config: {
-            tools: [{ urlContext: {} }],
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
-        });
-        urlExtractedSummary = (urlResponse.text || '').trim();
+        urlHints = extractUrlMetadataHints(ref);
+        try {
+          const urlPrompt = `Analysiere die Seite unter ${urlHints.cleanUrl}. Fasse in 4 bis 6 präzisen deutschen Sätzen zusammen, worum es inhaltlich geht, welche Ästhetik/Spannung/Kernaussage dort steckt und welche Begriffe/Künstler/Genres zentral sind. Keine Floskeln.`;
+          const urlResponse = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: urlPrompt,
+            config: {
+              tools: [{ urlContext: {} }],
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          });
+          urlExtractedSummary = (urlResponse.text || '').trim();
+        } catch (urlErr) {
+          console.warn('urlContext fallback to URL slug parsing:', urlErr instanceof Error ? urlErr.message : urlErr);
+          urlExtractedSummary = '';
+        }
       }
 
       const channelInstruction =
@@ -287,8 +353,13 @@ async function startServer() {
           ? 'lyricMode ist "cues": Erzeuge 2 bis 4 ultrakurze Funk-Marks in cues (je max. 6 Wörter, deutsch, trocken, ohne Pop-Kitsch). structuredLyrics muss ein leerer String "" sein.'
           : 'lyricMode ist "kuno-lyrics": Erzeuge 2 bis 3 ultrakurze Funk-Marks in cues UND fülle structuredLyrics mit prägnanten, trockenen deutschen Underground-Lyrics in Sektionen ([Intro], [Verse 1], [Break], [Verse 2], [Outro]) passend für Kuno/Suno.';
 
+      const styleExpansionInstruction =
+        styleExpansion.length > 0
+          ? `5. STIL-EXPANSION AKTIV (${styleExpansion.join(' + ')}): Integriere diese Stil-Richtungen zwingend in styleTags (z. B. "industrial", "trip-hop", "hip-hop", "dry berlin techno"), passe BPM, 4-Spur-Kombination (CORE 1..6, GRID 7..12, SHEAR 13..18, PULSE 19..30), cutEdgeNote und generatorPrompt spürbar gesteigert und druckvoll an.`
+          : '5. Wenn der Input auf Musik/Genres hinweist (z. B. Industrial, Hip-Hop, Trip-Hop, Techno, Jam), übernimm die passenden Genre-Tags klar in styleTags und toneSequence.';
+
       const systemInstruction = `
-Du bist der Signal-Kurator von "LICHTREICH // QUWANTENMATTHE RADIO", einem konstruktivistischen Bauhaus-Underground-Sender.
+Du bist der Signal-Kurator von "LICHTREICH // QUWANTENMATTHE RADIO", einem konstruktivistischen Bauhaus-Underground-Sender mit 4-Spur DJ-Tool (CORE 01–06, GRID 07–12, SHEAR 13–18, PULSE 19–30).
 Deine Sprache ist direkt, trocken, präzise, ohne Pop-Kitsch, ohne Werbefloskeln.
 
 Verfügbare Kanäle:
@@ -301,16 +372,29 @@ ${TONE_BANK_GUIDE}
 Regeln:
 1. ${channelInstruction}
 2. ${lyricInstruction}
-3. toneSequence muss exakt 16 Ganzzahlen zwischen 1 und 30 enthalten, rhythmisch sinnvoll für das gewählte BPM-Profil (z.B. CORE auf 1/9, GRID auf Offbeats, SHEAR an der Schnittkante, CUE am Taktende).
-4. generatorPrompt soll ein kompakter, sofort nutzbarer Style-Prompt für Kuno/Suno/Audio-Tools sein (z. B. "dry berlin techno, 130 bpm, TR-909 kick, moog sub, metallic clicks, no pop vocals").
+3. toneSequence muss exakt 16 Ganzzahlen zwischen 1 und 30 enthalten, die alle 4 DJ-Tool-Spuren sinnvoll bespielen (CORE 1–6 für Sub/Kick-Anker, GRID 7–12 für Transienten, SHEAR 13–18 für Industrial-Reibung/Schnittkante, PULSE 19–30 für Impulse & Cues).
+4. generatorPrompt soll ein kompakter, sofort nutzbarer Style-Prompt für Kuno/Suno/Audio-Tools sein (z. B. "118 bpm, industrial trip-hop crossover, heavy sub kick, metallic shear, swung boom-bap snare, no pop vocals").
+${styleExpansionInstruction}
 `.trim();
 
       const textContextLines = [
         `Quelltyp: ${kind}`,
-        `Referenz: ${ref || 'Notebook-Notiz'}`,
+        `Referenz: ${urlHints?.cleanUrl || ref || 'Notebook-Notiz'}`,
       ];
+      if (urlHints && urlHints.readableTitleHint) {
+        textContextLines.push(
+          `URL-Struktur & Titel-Hinweis (${urlHints.host}): ${urlHints.readableTitleHint}`
+        );
+      }
       if (urlExtractedSummary) {
         textContextLines.push(`Extrahierter URL-Inhalt:\n${urlExtractedSummary}`);
+      } else if (kind === 'url') {
+        textContextLines.push(
+          'Hinweis: Die Zielseite (z. B. SoundCloud/Audio-Plattform) liefert keinen offenen Volltext. Nutze Host, Künstler/Pfad-Slug und ggf. Stil-Expansion ehrlich und ohne Halluzinationen.'
+        );
+      }
+      if (styleExpansion.length > 0) {
+        textContextLines.push(`Gewünschte Stil-Expansion / Tracks: ${styleExpansion.join(', ')}`);
       }
       if (content) {
         textContextLines.push(`Inhalt / Notizen:\n${content.slice(0, 12000)}`);
@@ -391,7 +475,7 @@ Regeln:
         id: `uri-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         source: {
           kind,
-          ref: ref || 'Notebook-Einspeisung',
+          ref: urlHints?.cleanUrl || ref || 'Notebook-Einspeisung',
           extractedEssence:
             String(parsed.source?.extractedEssence ?? '').trim() ||
             'Verdichtetes Signal ohne Begleittext.',

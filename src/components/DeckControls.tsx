@@ -1,6 +1,15 @@
 import React from 'react';
-import { Pause, Play, SkipForward } from 'lucide-react';
+import { Circle, Download, Pause, Play, Plus, SkipForward, Square, X } from 'lucide-react';
 import type { RadioTrack, SignalSourceMode } from '../types/radio';
+
+export interface RecordedTakeInfo {
+  id: string;
+  url: string;
+  filename: string;
+  durationSec: number;
+  sizeBytes: number;
+  blob: Blob;
+}
 
 interface DeckControlsProps {
   tracks: RadioTrack[];
@@ -13,6 +22,10 @@ interface DeckControlsProps {
   bpm: number;
   crossfadeSec: number;
   volume: number;
+  isRecording: boolean;
+  recordingSec: number;
+  lastRecording: RecordedTakeInfo | null;
+  recordingError: string | null;
   onTogglePlay: () => void;
   onNextTrack: () => void;
   onSelectTrack: (index: number) => void;
@@ -20,6 +33,9 @@ interface DeckControlsProps {
   onChangeBpm: (bpm: number) => void;
   onChangeCrossfade: (sec: number) => void;
   onChangeVolume: (vol: number) => void;
+  onToggleRecord: () => void;
+  onLoadRecordingToDeck: () => void;
+  onClearRecording: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -27,6 +43,12 @@ function formatTime(sec: number): string {
   const mins = Math.floor(safe / 60);
   const rem = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export const DeckControls: React.FC<DeckControlsProps> = ({
@@ -40,6 +62,10 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
   bpm,
   crossfadeSec,
   volume,
+  isRecording,
+  recordingSec,
+  lastRecording,
+  recordingError,
   onTogglePlay,
   onNextTrack,
   onSelectTrack,
@@ -47,13 +73,16 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
   onChangeBpm,
   onChangeCrossfade,
   onChangeVolume,
+  onToggleRecord,
+  onLoadRecordingToDeck,
+  onClearRecording,
 }) => {
   const activeTrack = tracks[activeTrackIndex] ?? null;
   const effectiveDuration = durationSec > 0 ? durationSec : activeTrack?.durationSec ?? 180;
 
   return (
     <div className="divide-y divide-[#242422]">
-      {/* Transport + Scrubber */}
+      {/* Transport + REC + Scrubber */}
       <section aria-label="Deck-Transport" className="p-4 bg-[#0A0A0A]">
         <div className="flex items-center gap-2">
           <button
@@ -80,13 +109,84 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
 
           <button
             type="button"
+            onClick={onToggleRecord}
+            aria-pressed={isRecording}
+            title="Live-Ausgang direkt aus dem Deck aufnehmen (WAV/Audio)"
+            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+              isRecording
+                ? 'bg-[#E13B22] border-[#F4F4F0] text-[#F4F4F0]'
+                : 'bg-[#111110] border-[#2C2C2A] text-[#F4F4F0] hover:border-[#E13B22] hover:text-[#E13B22]'
+            }`}
+          >
+            {isRecording ? (
+              <>
+                <Square className="w-3 h-3 fill-current" strokeWidth={2} />
+                <span>REC {formatTime(recordingSec)}</span>
+              </>
+            ) : (
+              <>
+                <Circle className="w-3 h-3 fill-[#E13B22] text-[#E13B22]" strokeWidth={2} />
+                <span>REC</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={onNextTrack}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold tracking-wider border border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:bg-[#F4F4F0] hover:text-[#0A0A0A] transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:bg-[#F4F4F0] hover:text-[#0A0A0A] transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Next</span>
             <SkipForward className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
+
+        {recordingError && (
+          <p
+            role="alert"
+            className="mt-2.5 px-2.5 py-1.5 text-[11px] border border-[#E13B22] bg-[#140A08] text-[#F4F4F0]"
+          >
+            {recordingError}
+          </p>
+        )}
+
+        {lastRecording && !isRecording && (
+          <div className="mt-2.5 px-3 py-2 border border-[#2C2C2A] bg-[#111110] flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 text-[11px] text-[#A8A8A0] tabular-nums">
+              <span className="text-[#D98218] font-semibold">AUFNAHME</span>
+              <span className="mx-1.5 text-[#52524E]">·</span>
+              <span className="text-[#F4F4F0]">{formatTime(lastRecording.durationSec)}</span>
+              <span className="mx-1.5 text-[#52524E]">·</span>
+              <span>{formatBytes(lastRecording.sizeBytes)}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <a
+                href={lastRecording.url}
+                download={lastRecording.filename}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A] hover:bg-[#dcdcda] whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" strokeWidth={2} />
+                <span>Download</span>
+              </a>
+              <button
+                type="button"
+                onClick={onLoadRecordingToDeck}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[#2C2C2A] bg-[#0A0A0A] text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3 h-3" strokeWidth={2} />
+                <span>Ins Deck</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClearRecording}
+                aria-label="Aufnahme verwerfen"
+                className="p-1 text-[#787872] hover:text-[#E13B22] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Scrubber */}
         <div className="mt-4">
@@ -124,7 +224,6 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
 
         {/* BPM, Crossfade & Volume */}
         <div className="mt-4 space-y-3.5 pt-3 border-t border-[#1E1E1C]">
-          {/* BPM-Regler */}
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
               <label htmlFor="bpm-slider" className="text-[#A8A8A0] font-medium">

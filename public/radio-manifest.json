@@ -122,6 +122,17 @@
           "audioUrl": "",
           "toneSequence": [1, 9, 13, 10, 2, 11, 16, 25, 1, 9, 15, 12, 5, 14, 18, 29],
           "cue": "[ID] FREQUENZ HIT-ME // PUBLIC-LÖTEN AKTIV"
+        },
+        {
+          "id": "qwm-seejam-ind-002",
+          "title": "Jam am See (Industrial × Trip-Hop)",
+          "artist": "QuWantenMATThE // 4-SPUR",
+          "bpm": 112,
+          "durationSec": 180,
+          "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
+          "audioUrl": "",
+          "toneSequence": [1, 7, 13, 19, 2, 10, 15, 22, 1, 9, 16, 20, 4, 14, 18, 28],
+          "cue": "[ID] JAM AM SEE // INDUSTRIAL × TRIP-HOP"
         }
       ]
     },
