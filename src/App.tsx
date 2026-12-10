@@ -27,11 +27,13 @@ import {
   clearAllPersistedMedia,
   fileToDataUrl,
   loadPersistedRadioState,
+  loadMediaBlob,
   saveMediaBlob,
   savePersistedRadioState,
   type PersistedRadioState,
 } from './utils/localPersistence';
 import { isSpeechSupported, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+import { makeJamRelease, masterHash, type JamContext } from './utils/jamRelease';
 import {
   DEFAULT_SEED_UNIVERSAL_ITEMS,
   resolveChannelForId,
@@ -194,6 +196,10 @@ export default function App() {
   const [lastRecording, setLastRecording] = useState<RecordedTakeInfo | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const lastRecordingUrlRef = useRef<string | null>(null);
+  const [jamMic, setJamMic] = useState(false);
+  const [jamBusy, setJamBusy] = useState(false);
+  const jamLock = useRef(false);
+  const jamContext = useRef<JamContext | null>(null);
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
     isPlaying: false,
@@ -598,47 +604,76 @@ export default function App() {
 
   const handleToggleRecord = useCallback(async () => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
     setRecordingError(null);
-
-    if (snapshot.isRecording) {
-      const take = await engine.stopRecording();
-      if (!take) {
-        setRecordingError('Keine Audiodaten aufgenommen (Mixer-Ausgang prüfen).');
-        return;
+    try {
+      if (snapshot.isRecording) {
+        const take = await engine.stopRecording();
+        if (!take) throw new Error('Keine Audiodaten aufgenommen.');
+        if (lastRecordingUrlRef.current) URL.revokeObjectURL(lastRecordingUrlRef.current);
+        const url = URL.createObjectURL(take.blob);
+        lastRecordingUrlRef.current = url;
+        const context = jamContext.current ?? {
+          channelId: activeChannel?.id ?? 'lichtreich', bpm: activeBpm,
+          capturedAt: new Date().toISOString(), input: 'deck' as const,
+        };
+        const stamp = context.capturedAt.replace(/[^0-9]/g, '').slice(0, 14);
+        setLastRecording({
+          id: 'rec-' + stamp, url,
+          filename: 'lichtreich-' + context.channelId + '-' + stamp + '.' + take.ext,
+          durationSec: Math.max(1, Math.round(take.durationSec)),
+          sizeBytes: take.blob.size, blob: take.blob, context,
+        });
+      } else {
+        jamContext.current = {
+          channelId: activeChannel?.id ?? 'lichtreich', bpm: activeBpm,
+          capturedAt: new Date().toISOString(), input: jamMic ? 'deck+mic' : 'deck',
+        };
+        if (jamMic) await engine.enableJamMic();
+        if (!engine.startRecording()) throw new Error('Browser unterstützt MediaRecorder hier nicht.');
       }
-      if (lastRecordingUrlRef.current) {
-        URL.revokeObjectURL(lastRecordingUrlRef.current);
-      }
-      const url = URL.createObjectURL(take.blob);
-      lastRecordingUrlRef.current = url;
-      const now = new Date();
-      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-        now.getDate()
-      ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
-        now.getMinutes()
-      ).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-      const chSlug = activeChannel?.id ?? 'lichtreich';
-      setLastRecording({
-        id: `rec-${Date.now()}`,
-        url,
-        filename: `lichtreich-${chSlug}-${stamp}.${take.ext}`,
-        durationSec: Math.max(1, Math.round(take.durationSec)),
-        sizeBytes: take.blob.size,
-        blob: take.blob,
-      });
-    } else {
-      const started = engine.startRecording();
-      if (!started) {
-        setRecordingError('Browser unterstützt Audio-Aufnahme (MediaRecorder) hier nicht.');
-      }
+    } catch (error) {
+      engine.disableJamMic();
+      setRecordingError(error instanceof Error ? error.message : 'Jam-Aufnahme fehlgeschlagen.');
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
     }
-  }, [activeChannel?.id, snapshot.isRecording]);
+  }, [activeChannel?.id, activeBpm, jamMic, snapshot.isRecording]);
+
+  const handleProduceJam = useCallback(async () => {
+    if (!lastRecording || jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
+    setRecordingError(null);
+    try {
+      const release = await makeJamRelease(lastRecording);
+      const url = URL.createObjectURL(release.blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = release.filename;
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : 'Release-Export fehlgeschlagen.');
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
+    }
+  }, [lastRecording]);
 
   const handleLoadRecordingToDeck = useCallback(async () => {
     if (!lastRecording || !activeChannel) return;
-    const blobKey = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (jamLock.current) return;
+    jamLock.current = true;
+    setJamBusy(true);
+    setRecordingError(null);
+    try {
+    const blobKey = 'jam-' + await masterHash(lastRecording.blob);
+    if (activeChannel.tracks.some(track => track.id === blobKey)) return;
     await saveMediaBlob(blobKey, lastRecording.blob);
+    if (!(await loadMediaBlob(blobKey))) throw new Error('Lokale Sicherung fehlgeschlagen. Master separat herunterladen.');
     const title = `Mitschnitt ${activeChannel.frequency} (${new Date().toLocaleTimeString('de-DE', {
       hour: '2-digit',
       minute: '2-digit',
@@ -691,6 +726,12 @@ export default function App() {
         crossfadeSec,
         fallbackSequence: activeChannel.toneSequence,
       });
+    }
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : 'Lokale Sicherung fehlgeschlagen.');
+    } finally {
+      jamLock.current = false;
+      setJamBusy(false);
     }
   }, [activeBpm, activeChannel, crossfadeSec, lastRecording, triggerCueAnnouncement]);
 
@@ -1238,6 +1279,8 @@ export default function App() {
               onChangeCrossfade={handleChangeCrossfade}
               onChangeVolume={handleChangeVolume}
               onToggleRecord={() => void handleToggleRecord()}
+              jamMic={jamMic} jamBusy={jamBusy} onChangeJamMic={setJamMic}
+              onProduceJam={() => void handleProduceJam()}
               onLoadRecordingToDeck={() => void handleLoadRecordingToDeck()}
               onClearRecording={handleClearRecording}
             />
