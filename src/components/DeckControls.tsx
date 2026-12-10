@@ -1,6 +1,7 @@
 import React from 'react';
 import { Circle, Download, Pause, Play, Plus, SkipForward, Square, X } from 'lucide-react';
 import type { RadioTrack, SignalSourceMode } from '../types/radio';
+import type { JamContext } from '../utils/jamRelease';
 
 export interface RecordedTakeInfo {
   id: string;
@@ -9,6 +10,7 @@ export interface RecordedTakeInfo {
   durationSec: number;
   sizeBytes: number;
   blob: Blob;
+  context: JamContext;
 }
 
 interface DeckControlsProps {
@@ -34,6 +36,10 @@ interface DeckControlsProps {
   onChangeCrossfade: (sec: number) => void;
   onChangeVolume: (vol: number) => void;
   onToggleRecord: () => void;
+  jamMic: boolean;
+  jamBusy: boolean;
+  onChangeJamMic: (value: boolean) => void;
+  onProduceJam: () => void;
   onLoadRecordingToDeck: () => void;
   onClearRecording: () => void;
 }
@@ -74,6 +80,7 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
   onChangeCrossfade,
   onChangeVolume,
   onToggleRecord,
+  jamMic, jamBusy, onChangeJamMic, onProduceJam,
   onLoadRecordingToDeck,
   onClearRecording,
 }) => {
@@ -110,6 +117,7 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
           <button
             type="button"
             onClick={onToggleRecord}
+            disabled={jamBusy}
             aria-pressed={isRecording}
             title="Live-Ausgang direkt aus dem Deck aufnehmen (WAV/Audio)"
             className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold tracking-wider border transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
@@ -141,6 +149,11 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
           </button>
         </div>
 
+        <label className="mt-3 flex items-center gap-2 text-xs text-[#A8A8A0]">
+          <input type="checkbox" checked={jamMic} disabled={isRecording || jamBusy}
+            onChange={event => onChangeJamMic(event.target.checked)} />
+          JAM MIC · Mikrofon / Audiointerface zusätzlich aufnehmen (nur mit Freigabe)
+        </label>
         {recordingError && (
           <p
             role="alert"
@@ -166,11 +179,16 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A] hover:bg-[#dcdcda] whitespace-nowrap"
               >
                 <Download className="w-3 h-3" strokeWidth={2} />
-                <span>Download</span>
+                <span>Master</span>
               </a>
+              <button type="button" disabled={jamBusy} onClick={onProduceJam}
+                className="px-2.5 py-1 text-[11px] font-semibold border border-[#D98218] text-[#D98218] disabled:opacity-40">
+                {jamBusy ? 'WORKING…' : 'PRODUCE / ZIP'}
+              </button>
               <button
                 type="button"
                 onClick={onLoadRecordingToDeck}
+                disabled={jamBusy}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[#2C2C2A] bg-[#0A0A0A] text-[#F4F4F0] hover:border-[#F4F4F0] cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3 h-3" strokeWidth={2} />
@@ -179,6 +197,7 @@ export const DeckControls: React.FC<DeckControlsProps> = ({
               <button
                 type="button"
                 onClick={onClearRecording}
+                disabled={jamBusy}
                 aria-label="Aufnahme verwerfen"
                 className="p-1 text-[#787872] hover:text-[#E13B22] cursor-pointer"
               >
