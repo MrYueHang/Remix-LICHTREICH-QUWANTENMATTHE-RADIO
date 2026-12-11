@@ -2,6 +2,7 @@ import { LocalCommandBar } from './components/LocalCommandBar';
 import { CreativeLanding } from './components/CreativeLanding';
 import type { LocalCommand } from './utils/localCommand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import VoiceSettingsPanel from './components/VoiceSettingsPanel';
 import {
   Circle,
   Disc3,
@@ -1873,6 +1874,7 @@ export default function App() {
               )}
               <span>{ttsEnabled ? 'VOICE CUE: ON' : 'VOICE CUE: OFF'}</span>
             </button>
+            <VoiceSettingsPanel />
           </div>
         </div>
       </header>
