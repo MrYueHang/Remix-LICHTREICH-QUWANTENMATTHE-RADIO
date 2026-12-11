@@ -1,3 +1,6 @@
+import { LocalCommandBar } from './components/LocalCommandBar';
+import { CreativeLanding } from './components/CreativeLanding';
+import type { LocalCommand } from './utils/localCommand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import VoiceSettingsPanel from './components/VoiceSettingsPanel';
 import {
@@ -283,6 +286,7 @@ export default function App() {
   const videoAbortRef = useRef<AbortController | null>(null);
 
   const [appMode, setAppMode] = useState<AppMode>('listen');
+  const [showLanding, setShowLanding] = useState(() => window.location.hash !== '#studio');
   const [expertOpen, setExpertOpen] = useState<boolean>(false);
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
@@ -1783,6 +1787,32 @@ export default function App() {
     []
   );
 
+  const handleLocalCommand = (command: LocalCommand): string => {
+    if(command.kind==='mode'){setAppMode(command.mode);return 'Ansicht angefordert.';}
+    if(command.kind==='social'){setAppMode('produce');return 'PRODUCE geöffnet: Social-Entwurf im Produktions-Hub. Nichts veröffentlicht.';}
+    if(!engineRef.current) return 'Audio-Engine noch nicht bereit.';
+    if(command.kind==='volume'){handleChangeVolume(command.value);return 'Pegel angefordert.';}
+    if(command.kind==='cancel-transition'){handleCancelAutoTransition();return 'Übergangsabbruch angefordert.';}
+    if(command.kind==='record'){
+      if(jamBusy||jamLock.current)return 'Aufnahme beschäftigt.';
+      if(snapshot.isRecording===command.active)return 'Aufnahmestatus bereits erreicht.';
+      if(command.active&&(jamMic||!snapshot.isPlaying&&!snapshot.decks.A.isPlaying&&!snapshot.decks.B.isPlaying))return 'Für Mikrofon oder Start ohne Signal bitte REC direkt bedienen.';
+      if(command.active&&lastRecording)return 'Vorhandener Take: bitte REC direkt bedienen, damit er nicht versehentlich ersetzt wird.';
+      void handleToggleRecord();return 'REC angefordert; tatsächlichen Status prüfen.';
+    }
+    if(appMode!=='jam')return 'Zuerst JAM öffnen.';
+    if(command.kind==='crossfader'){handleCancelAutoTransition();handleChangeCrossfader(command.value);return 'Crossfader angefordert.';}
+    if(command.kind==='bpm'){
+      const d=snapshot.decks[command.deck];
+      if(!d.trackId||d.isLoading)return 'Deck noch nicht bereit.';
+      handleChangeDeckBpm(command.deck,command.value);return 'Tempo angefordert.';
+    }
+    const from=snapshot.decks[command.deck], to=snapshot.decks[command.deck==='A'?'B':'A'];
+    if(!from.isPlaying||from.isLoading||to.isLoading||!to.trackId)return 'Quell- und Zieldeck zuerst vorbereiten.';
+    handleStartAutoTransition(command.deck,command.style,command.bars);
+    return 'Übergang angefordert; Countdown und Deckstatus prüfen.';
+  };
+
   if (loadError) {
     return (
       <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
@@ -1803,6 +1833,8 @@ export default function App() {
       </main>
     );
   }
+
+  if (showLanding) return <CreativeLanding onEnter={mode=>{setAppMode(mode);setShowLanding(false);window.history.replaceState(null,'','#studio');}} />;
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex flex-col">
@@ -1918,6 +1950,8 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        <LocalCommandBar onCommand={handleLocalCommand} />
 
         {/* MODE 1: LISTEN (Clean Constructivist Radio Deck) */}
         {appMode === 'listen' && (
