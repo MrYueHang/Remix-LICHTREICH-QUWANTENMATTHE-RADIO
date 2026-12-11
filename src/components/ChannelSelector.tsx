@@ -20,7 +20,7 @@ export const ChannelSelector: React.FC<ChannelSelectorProps> = ({
         <h2 className="text-xs font-semibold tracking-wider text-[#A8A8A0]">
           Kanal-Wahlschalter
         </h2>
-        <span className="text-xs text-[#787872]">4 Frequenzen</span>
+        <span className="text-xs text-[#787872]">{channels.length} Frequenzen</span>
       </div>
 
       <div className="divide-y divide-[#242422]">
