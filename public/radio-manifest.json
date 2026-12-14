@@ -7,16 +7,33 @@
   "channels": [
     {
       "id": "berliner-technofreude",
-      "frequency": "124.0",
-      "band": "FM",
+      "frequency": "01",
+      "band": "KANAL",
       "name": "BERLINER TECHNOFREUDE",
-      "shortLabel": "FM 124.0 BERLINER TECHNOFREUDE",
+      "shortLabel": "BERLINER TECHNOFREUDE",
       "statusTag": "ON AIR",
       "vibe": "BERLINER TECHNOFREUDE · TROCKEN",
       "voiceEnabled": false,
       "pulseProfile": "techno",
-      "toneSequence": [3, null, 7, null, 19, null, 8, 25, 3, null, 7, 13, 20, null, 8, null],
-      "stationCue": "FM 124.0 — Berliner Technofreude. Trockener 30-Ton-Kern, 124 BPM.",
+      "toneSequence": [
+        3,
+        null,
+        7,
+        null,
+        19,
+        null,
+        8,
+        25,
+        3,
+        null,
+        7,
+        13,
+        20,
+        null,
+        8,
+        null
+      ],
+      "stationCue": "Berliner Technofreude. Trockener 30-Ton-Kern, 124 BPM.",
       "defaultCover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
       "tracks": [
         {
@@ -27,8 +44,25 @@
           "durationSec": 216,
           "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
           "audioUrl": "/audio/berliner-technofreude-01.mp3",
-          "toneSequence": [3, null, 7, null, 19, null, 8, 25, 3, null, 7, 13, 20, null, 8, null],
-          "cue": "FM 124.0 · Betonring Modulation I · 124 BPM"
+          "toneSequence": [
+            3,
+            null,
+            7,
+            null,
+            19,
+            null,
+            8,
+            25,
+            3,
+            null,
+            7,
+            13,
+            20,
+            null,
+            8,
+            null
+          ],
+          "cue": "Betonring Modulation I · 124 BPM"
         },
         {
           "id": "bt-02",
@@ -38,8 +72,25 @@
           "durationSec": 244,
           "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
           "audioUrl": "/audio/berliner-technofreude-02.mp3",
-          "toneSequence": [1, 7, 19, 8, 2, null, 9, 13, 1, 7, 21, 10, 3, 15, 8, 26],
-          "cue": "FM 124.0 · Kaltstart Ostkreuz · 134 BPM"
+          "toneSequence": [
+            1,
+            7,
+            19,
+            8,
+            2,
+            null,
+            9,
+            13,
+            1,
+            7,
+            21,
+            10,
+            3,
+            15,
+            8,
+            26
+          ],
+          "cue": "Kaltstart Ostkreuz · 134 BPM"
         },
         {
           "id": "bt-03",
@@ -49,8 +100,25 @@
           "durationSec": 198,
           "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
           "audioUrl": "/audio/berliner-technofreude-03.mp3",
-          "toneSequence": [2, null, 8, 12, 20, null, 14, null, 2, 7, 21, 9, 4, null, 11, 25],
-          "cue": "FM 124.0 · Transformatorhalle 04 · 132 BPM"
+          "toneSequence": [
+            2,
+            null,
+            8,
+            12,
+            20,
+            null,
+            14,
+            null,
+            2,
+            7,
+            21,
+            9,
+            4,
+            null,
+            11,
+            25
+          ],
+          "cue": "Transformatorhalle 04 · 132 BPM"
         },
         {
           "id": "qwm-seejam-001",
@@ -60,23 +128,58 @@
           "durationSec": 180,
           "cover": "/src/assets/images/cover_berliner_technofreude_1796872327090.jpg",
           "audioUrl": "",
-          "toneSequence": [3, null, 7, 20, 4, 8, 13, 25, 3, 21, 10, 14, 2, 11, 22, 26],
+          "toneSequence": [
+            3,
+            null,
+            7,
+            20,
+            4,
+            8,
+            13,
+            25,
+            3,
+            21,
+            10,
+            14,
+            2,
+            11,
+            22,
+            26
+          ],
           "cue": "[ID] JAM AM SEE // JOSH · CAVINDRA"
         }
-      ]
+      ],
+      "stationCueAudio": "/audio/stimme/berliner-technofreude.mp3"
     },
     {
       "id": "quwantenmatthe-schnittkante",
-      "frequency": "128.8",
-      "band": "FM",
+      "frequency": "02",
+      "band": "KANAL",
       "name": "QUWANTENMATTHE SCHNITTKANTE",
-      "shortLabel": "FM 128.8 QUWANTENMATTHE SCHNITTKANTE",
+      "shortLabel": "QUWANTENMATTHE SCHNITTKANTE",
       "statusTag": "SCHNITTKANTE AKTIV",
       "vibe": "SCHNITTKANTE · REIBUNG",
       "voiceEnabled": false,
       "pulseProfile": "schnittkante",
-      "toneSequence": [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
-      "stationCue": "FM 128.8 — QuWantenMATThE Schnittkante aktiv. Reibung & Raster.",
+      "toneSequence": [
+        1,
+        9,
+        13,
+        10,
+        2,
+        9,
+        15,
+        11,
+        1,
+        9,
+        16,
+        10,
+        4,
+        14,
+        18,
+        28
+      ],
+      "stationCue": "QuWantenMATThE Schnittkante aktiv. Reibung & Raster.",
       "defaultCover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
       "tracks": [
         {
@@ -87,8 +190,25 @@
           "durationSec": 228,
           "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
           "audioUrl": "/audio/quwantenmatthe-schnittkante-01.mp3",
-          "toneSequence": [1, 9, 13, 10, 2, 9, 15, 11, 1, 9, 16, 10, 4, 14, 18, 28],
-          "cue": "FM 128.8 · DRY KERN // SCHNITTKANTE · 130 BPM"
+          "toneSequence": [
+            1,
+            9,
+            13,
+            10,
+            2,
+            9,
+            15,
+            11,
+            1,
+            9,
+            16,
+            10,
+            4,
+            14,
+            18,
+            28
+          ],
+          "cue": "DRY KERN // SCHNITTKANTE · 130 BPM"
         },
         {
           "id": "qs-02",
@@ -98,8 +218,25 @@
           "durationSec": 205,
           "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
           "audioUrl": "/audio/quwantenmatthe-schnittkante-02.mp3",
-          "toneSequence": [4, null, 14, 11, 6, 10, 17, null, 4, 12, 15, 9, 5, 18, null, 29],
-          "cue": "FM 128.8 · Nullpunktwelle (Rohfassung) · 128 BPM"
+          "toneSequence": [
+            4,
+            null,
+            14,
+            11,
+            6,
+            10,
+            17,
+            null,
+            4,
+            12,
+            15,
+            9,
+            5,
+            18,
+            null,
+            29
+          ],
+          "cue": "Nullpunktwelle (Rohfassung) · 128 BPM"
         },
         {
           "id": "qs-03",
@@ -109,8 +246,25 @@
           "durationSec": 236,
           "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
           "audioUrl": "/audio/quwantenmatthe-schnittkante-03.mp3",
-          "toneSequence": [1, 11, null, 16, 3, 12, 13, 27, 1, 10, 22, null, 6, 17, 18, 30],
-          "cue": "FM 128.8 · Rasterbruch Monolith · 126 BPM"
+          "toneSequence": [
+            1,
+            11,
+            null,
+            16,
+            3,
+            12,
+            13,
+            27,
+            1,
+            10,
+            22,
+            null,
+            6,
+            17,
+            18,
+            30
+          ],
+          "cue": "Rasterbruch Monolith · 126 BPM"
         },
         {
           "id": "qwm-hitme-001",
@@ -120,7 +274,24 @@
           "durationSec": 180,
           "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
           "audioUrl": "",
-          "toneSequence": [1, 9, 13, 10, 2, 11, 16, 25, 1, 9, 15, 12, 5, 14, 18, 29],
+          "toneSequence": [
+            1,
+            9,
+            13,
+            10,
+            2,
+            11,
+            16,
+            25,
+            1,
+            9,
+            15,
+            12,
+            5,
+            14,
+            18,
+            29
+          ],
           "cue": "[ID] FREQUENZ HIT-ME // PUBLIC-LÖTEN AKTIV"
         },
         {
@@ -131,23 +302,58 @@
           "durationSec": 180,
           "cover": "/src/assets/images/cover_quwantenmatthe_schnittkante_1796872325301.jpg",
           "audioUrl": "",
-          "toneSequence": [1, 7, 13, 19, 2, 10, 15, 22, 1, 9, 16, 20, 4, 14, 18, 28],
+          "toneSequence": [
+            1,
+            7,
+            13,
+            19,
+            2,
+            10,
+            15,
+            22,
+            1,
+            9,
+            16,
+            20,
+            4,
+            14,
+            18,
+            28
+          ],
           "cue": "[ID] JAM AM SEE // INDUSTRIAL × TRIP-HOP"
         }
-      ]
+      ],
+      "stationCueAudio": "/audio/stimme/quwantenmatthe-schnittkante.mp3"
     },
     {
       "id": "triphop-keller",
-      "frequency": "085.0",
-      "band": "FM",
+      "frequency": "03",
+      "band": "KANAL",
       "name": "TRIP-HOP KELLER",
-      "shortLabel": "FM 085.0 TRIP-HOP KELLER",
+      "shortLabel": "TRIP-HOP KELLER",
       "statusTag": "ON AIR",
       "vibe": "TRIP-HOP KELLER · TIEF",
       "voiceEnabled": false,
       "pulseProfile": "triphop",
-      "toneSequence": [1, null, null, 7, 20, null, 13, null, 2, null, 8, null, 22, 15, null, 26],
-      "stationCue": "FM 085.0 — Trip-Hop Keller. Tiefer Sub-Anker im Untergeschoss.",
+      "toneSequence": [
+        1,
+        null,
+        null,
+        7,
+        20,
+        null,
+        13,
+        null,
+        2,
+        null,
+        8,
+        null,
+        22,
+        15,
+        null,
+        26
+      ],
+      "stationCue": "Trip-Hop Keller. Tiefer Sub-Anker im Untergeschoss.",
       "defaultCover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
       "tracks": [
         {
@@ -158,8 +364,25 @@
           "durationSec": 252,
           "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
           "audioUrl": "/audio/triphop-keller-01.mp3",
-          "toneSequence": [1, null, null, 7, 20, null, 13, null, 2, null, 8, null, 22, 15, null, 26],
-          "cue": "FM 085.0 · Schachtlicht Untergeschoss · 85 BPM"
+          "toneSequence": [
+            1,
+            null,
+            null,
+            7,
+            20,
+            null,
+            13,
+            null,
+            2,
+            null,
+            8,
+            null,
+            22,
+            15,
+            null,
+            26
+          ],
+          "cue": "Schachtlicht Untergeschoss · 85 BPM"
         },
         {
           "id": "tk-02",
@@ -169,8 +392,25 @@
           "durationSec": 268,
           "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
           "audioUrl": "/audio/triphop-keller-02.mp3",
-          "toneSequence": [5, null, 7, null, 19, null, null, 14, 1, null, 10, null, 21, null, 16, 25],
-          "cue": "FM 085.0 · Silbergelatine Dub · 82 BPM"
+          "toneSequence": [
+            5,
+            null,
+            7,
+            null,
+            19,
+            null,
+            null,
+            14,
+            1,
+            null,
+            10,
+            null,
+            21,
+            null,
+            16,
+            25
+          ],
+          "cue": "Silbergelatine Dub · 82 BPM"
         },
         {
           "id": "tk-03",
@@ -180,23 +420,58 @@
           "durationSec": 230,
           "cover": "/src/assets/images/cover_triphop_keller_1796872325721.jpg",
           "audioUrl": "/audio/triphop-keller-03.mp3",
-          "toneSequence": [2, null, null, 12, 20, null, 15, null, 5, null, 7, null, 23, null, 13, 27],
-          "cue": "FM 085.0 · Feuchte Wände, Leises Band · 88 BPM"
+          "toneSequence": [
+            2,
+            null,
+            null,
+            12,
+            20,
+            null,
+            15,
+            null,
+            5,
+            null,
+            7,
+            null,
+            23,
+            null,
+            13,
+            27
+          ],
+          "cue": "Feuchte Wände, Leises Band · 88 BPM"
         }
-      ]
+      ],
+      "stationCueAudio": "/audio/stimme/triphop-keller.mp3"
     },
     {
       "id": "ska-hugo-bruch",
-      "frequency": "128.4",
-      "band": "FM",
+      "frequency": "04",
+      "band": "KANAL",
       "name": "SKA-HUGO BRUCH",
-      "shortLabel": "FM 128.4 SKA-HUGO BRUCH",
+      "shortLabel": "SKA-HUGO BRUCH",
       "statusTag": "ON AIR",
       "vibe": "VORWÄRTSDRANG · HART & KLAR",
       "voiceEnabled": false,
       "pulseProfile": "skabruch",
-      "toneSequence": [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
-      "stationCue": "FM 128.4 — Ska-Hugo Bruch. Vorwärtsdrang, hart & klar.",
+      "toneSequence": [
+        5,
+        10,
+        23,
+        11,
+        6,
+        10,
+        17,
+        12,
+        5,
+        10,
+        24,
+        11,
+        6,
+        16,
+        18,
+        30
+      ],
+      "stationCue": "Ska-Hugo Bruch. Vorwärtsdrang, hart & klar.",
       "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
       "tracks": [
         {
@@ -207,8 +482,25 @@
           "durationSec": 184,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
           "audioUrl": "/audio/ska-hugo-bruch-01.mp3",
-          "toneSequence": [5, 10, 23, 11, 6, 10, 17, 12, 5, 10, 24, 11, 6, 16, 18, 30],
-          "cue": "FM 128.4 · Vorwärtsdrang 145 · 145 BPM"
+          "toneSequence": [
+            5,
+            10,
+            23,
+            11,
+            6,
+            10,
+            17,
+            12,
+            5,
+            10,
+            24,
+            11,
+            6,
+            16,
+            18,
+            30
+          ],
+          "cue": "Vorwärtsdrang 145 · 145 BPM"
         },
         {
           "id": "sh-02",
@@ -218,8 +510,25 @@
           "durationSec": 196,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
           "audioUrl": "/audio/ska-hugo-bruch-02.mp3",
-          "toneSequence": [3, null, 22, 9, 4, null, 24, 11, 3, 8, 23, null, 6, 17, 28, null],
-          "cue": "FM 128.4 · Blech über Spree · 138 BPM"
+          "toneSequence": [
+            3,
+            null,
+            22,
+            9,
+            4,
+            null,
+            24,
+            11,
+            3,
+            8,
+            23,
+            null,
+            6,
+            17,
+            28,
+            null
+          ],
+          "cue": "Blech über Spree · 138 BPM"
         },
         {
           "id": "sh-03",
@@ -229,17 +538,35 @@
           "durationSec": 175,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
           "audioUrl": "/audio/ska-hugo-bruch-03.mp3",
-          "toneSequence": [6, 11, 18, 10, 5, 12, 24, 9, 6, 11, 17, 10, 5, 23, 29, 30],
-          "cue": "FM 128.4 · Hugo schaltet um · 146 BPM"
+          "toneSequence": [
+            6,
+            11,
+            18,
+            10,
+            5,
+            12,
+            24,
+            9,
+            6,
+            11,
+            17,
+            10,
+            5,
+            23,
+            29,
+            30
+          ],
+          "cue": "Hugo schaltet um · 146 BPM"
         }
-      ]
+      ],
+      "stationCueAudio": "/audio/stimme/ska-hugo-bruch.mp3"
     },
     {
       "id": "exil-suite-zenica",
-      "frequency": "101.5",
-      "band": "FM",
+      "frequency": "05",
+      "band": "KANAL",
       "name": "EXIL SUITE · ZENICA",
-      "shortLabel": "FM 101.5 EXIL SUITE · ZENICA",
+      "shortLabel": "EXIL SUITE · ZENICA",
       "statusTag": "ON AIR",
       "vibe": "BALKAN · UNTERWEGS · EXIL",
       "voiceEnabled": false,
@@ -262,7 +589,7 @@
         17,
         null
       ],
-      "stationCue": "FM 101.5 — Exil Suite Zenica. Unterwegs zwischen Berlin und Zenica.",
+      "stationCue": "Exil Suite Zenica. Unterwegs zwischen Berlin und Zenica.",
       "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
       "tracks": [
         {
@@ -291,7 +618,7 @@
             17,
             null
           ],
-          "cue": "FM 101.5 · Hajde, putujemo!"
+          "cue": "Hajde, putujemo!"
         },
         {
           "id": "ez-02",
@@ -319,7 +646,7 @@
             17,
             null
           ],
-          "cue": "FM 101.5 · Pravac Zenica"
+          "cue": "Pravac Zenica"
         },
         {
           "id": "ez-03",
@@ -347,7 +674,7 @@
             17,
             null
           ],
-          "cue": "FM 101.5 · Trideset sati do Zenice"
+          "cue": "Trideset sati do Zenice"
         },
         {
           "id": "ez-04",
@@ -375,7 +702,7 @@
             17,
             null
           ],
-          "cue": "FM 101.5 · Ćevapi na granici"
+          "cue": "Ćevapi na granici"
         },
         {
           "id": "ez-05",
@@ -403,9 +730,10 @@
             17,
             null
           ],
-          "cue": "FM 101.5 · Keine Termine"
+          "cue": "Keine Termine"
         }
-      ]
+      ],
+      "stationCueAudio": "/audio/stimme/exil-suite-zenica.mp3"
     }
   ]
 }

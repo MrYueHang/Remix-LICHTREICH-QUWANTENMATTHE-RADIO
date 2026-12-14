@@ -29,3 +29,24 @@ test('Manifest: 5 Sender, eindeutige IDs, Sender 5 vollständig', () => {
   assert.ok(ez); assert.equal(ez.tracks.length, 5);
   for (const t of ez.tracks) { assert.ok(t.durationSec > 0); assert.match(t.audioUrl, /^\/audio\/exil-suite-zenica-0\d\.mp3$/); }
 });
+
+// Wächter (14.12.): Der Sender hat keine UKW-Frequenz. Nichts darf „FM …“ ansagen,
+// und die Signal-Synthese muss online als Funktion existieren (sonst 404-Seite statt JSON).
+test('keine FM-Frequenz in Ansagen und Kanälen', async () => {
+  const fs = await import('node:fs');
+  const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url), 'utf8'));
+  const text = JSON.stringify(m);
+  assert.ok(!/\bFM\s*\d/.test(text), 'Manifest nennt noch eine FM-Frequenz');
+  for (const c of m.channels) assert.notEqual(c.band, 'FM');
+});
+
+test('stripFrequency entfernt gesprochene und geschriebene Frequenzen', async () => {
+  const { stripFrequency } = await import('../src/utils/speechCue.ts');
+  assert.equal(stripFrequency('FM 124.0 — Berliner Technofreude.'), 'Berliner Technofreude.');
+  assert.equal(stripFrequency('FM eins null eins Komma fünf. Exil Suite Zenica.'), 'Exil Suite Zenica.');
+});
+
+test('Signal-Synthese ist als Vercel-Funktion vorhanden', async () => {
+  const fs = await import('node:fs');
+  assert.ok(fs.existsSync(new URL('../api/synthesize-radio-item.ts', import.meta.url)));
+});

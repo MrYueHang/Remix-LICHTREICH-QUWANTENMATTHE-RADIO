@@ -606,9 +606,9 @@ export const UniversalInputSynthesizer: React.FC<UniversalInputSynthesizerProps>
                   onChange={(e) => setPreferredChannelId(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-xs bg-[#111110] border border-[#2C2C2A] text-[#F4F4F0] focus:outline-none focus:border-[#F4F4F0]"
                 >
-                  <option value="auto">Auto (Frequenz wählen)</option>
+                  <option value="auto">Auto (Kanal wählen)</option>
                   <option value={activeChannelId}>
-                    Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'FM'})
+                    Aktiver Kanal ({channels.find((c) => c.id === activeChannelId)?.frequency ?? 'Kanal'})
                   </option>
                   {channels.map((ch) => (
                     <option key={ch.id} value={ch.id}>
