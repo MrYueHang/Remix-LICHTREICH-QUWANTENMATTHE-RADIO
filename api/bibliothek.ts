@@ -2,8 +2,8 @@
 // GET    /api/bibliothek            -> alle Stücke je Kanal (öffentlich, zum Abspielen)
 // POST   /api/bibliothek            -> Upload-Freigabe für den Browser (nur mit Studio-Schlüssel)
 // DELETE /api/bibliothek?url=...    -> Stück entfernen (nur mit Studio-Schlüssel, Kopf x-radio-key)
-import { list, del } from '@vercel/blob';
-import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { list, del, issueSignedToken } from '@vercel/blob';
+import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/blob/client';
 
 const PREFIX = 'bibliothek/';
 const AUDIO_RE = /\.(mp3|wav|ogg|flac|m4a|aac|webm)$/i;
@@ -57,24 +57,28 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === 'POST') {
-      const body = (await readJson(req)) as HandleUploadBody;
-      const json = await handleUpload({
+      const body = (await readJson(req)) as HandleUploadPresignedBody;
+      const json = await handleUploadPresigned({
         body,
         request: req,
-        onBeforeGenerateToken: async (pathname, clientPayload) => {
+        getSignedToken: async (pathname, clientPayload) => {
           let key: unknown;
           try { key = JSON.parse(clientPayload || '{}').key; } catch { key = undefined; }
           if (!keyOk(key)) throw new Error('Studio-Schlüssel fehlt oder stimmt nicht.');
           if (!pathname.startsWith(PREFIX) || pathname.split('/').length !== 3) {
             throw new Error('Ungültiger Ablageort.');
           }
-          return {
-            allowedContentTypes: ['audio/*', 'image/*'],
-            maximumSizeInBytes: 300 * 1024 * 1024,
-            addRandomSuffix: true,
-          };
+          const allowedContentTypes = ['audio/*', 'image/*'];
+          const maximumSizeInBytes = 300 * 1024 * 1024;
+          const token = await issueSignedToken({
+            pathname,
+            operations: ['put'],
+            allowedContentTypes,
+            maximumSizeInBytes,
+            validUntil: Date.now() + 15 * 60 * 1000,
+          });
+          return { token, urlOptions: { allowedContentTypes, maximumSizeInBytes, addRandomSuffix: true } };
         },
-        onUploadCompleted: async () => {},
       });
       return res.status(200).json(json);
     }

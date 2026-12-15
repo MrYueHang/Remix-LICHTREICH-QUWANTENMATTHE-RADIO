@@ -1,5 +1,5 @@
 // Online-Bibliothek des Radios: eigene Stücke für alle Hörer, gespeichert im Vercel Blob.
-import { upload } from '@vercel/blob/client';
+import { uploadPresigned } from '@vercel/blob/client';
 import type { RadioManifest, RadioTrack } from '../types/radio';
 
 export const STUDIO_KEY_STORAGE = 'lr_radio_studio_key';
@@ -75,11 +75,10 @@ export function mitBibliothek(manifest: RadioManifest, eintraege: BibliothekEint
 
 export async function hochladen(file: File, channelId: string, key: string): Promise<BibliothekEintrag> {
   const pathname = `bibliothek/${channelId}/${safeFileName(file.name)}`;
-  const blob = await upload(pathname, file, {
+  const blob = await uploadPresigned(pathname, file, {
     access: 'public',
     handleUploadUrl: '/api/bibliothek',
     clientPayload: JSON.stringify({ key }),
-    multipart: file.size > 8 * 1024 * 1024,
   });
   const title = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim() || 'Ohne Titel';
   return { channelId, title, url: blob.url, size: file.size, uploadedAt: new Date().toISOString() };
