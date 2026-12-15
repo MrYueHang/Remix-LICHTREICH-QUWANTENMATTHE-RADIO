@@ -742,7 +742,7 @@
       "name": "FOLK.NICE",
       "shortLabel": "FOLK.NICE",
       "statusTag": "ON AIR",
-      "vibe": "BALKAN-FOLK × TECHNO · HIP-HOP · TRIP-HOP · SKA",
+      "vibe": "BALKAN-FOLK × BERLINER TECHNO · SKA · TRIP-HOP · HIP-HOP",
       "voiceEnabled": false,
       "pulseProfile": "skabruch",
       "toneSequence": [
@@ -1026,7 +1026,8 @@
           ],
           "cue": "Sedam Osmina"
         }
-      ]
+      ],
+      "mandant": "mrjuehang"
     }
   ]
 }

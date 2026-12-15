@@ -71,6 +71,8 @@ export interface RadioChannel {
   shortLabel: string;
   statusTag: string;
   vibe?: string;
+  /** Mandant (Entität), dem der Kanal gehört, z. B. mrjuehang */
+  mandant?: string;
   voiceEnabled?: boolean;
   pulseProfile: PulseProfile;
   toneSequence?: (number | null)[];
