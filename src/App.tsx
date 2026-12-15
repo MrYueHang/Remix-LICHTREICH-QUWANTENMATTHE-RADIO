@@ -77,6 +77,7 @@ import {
   resolveChannelForId,
 } from './utils/universalItemHelpers';
 import { renderWorkVideo } from './utils/videoProducer';
+import { studioKey, ladeBibliothek, mitBibliothek, hochladen, eintragZuTrack } from './utils/bibliothek';
 
 function cleanTitleFromFilename(filename: string): string {
   return (
@@ -593,6 +594,9 @@ export default function App() {
         };
 
         setManifest(merged);
+        void ladeBibliothek().then((eintraege) => {
+          if (eintraege.length) setManifest((prev) => (prev ? mitBibliothek(prev, eintraege) : prev));
+        });
         if (stored.crossfadeSec === undefined) {
           setCrossfadeSec(normalized.defaultCrossfadeSec);
         }
@@ -1524,6 +1528,40 @@ export default function App() {
         const baseBpm = bpmOverride ?? activeTrack?.bpm ?? 128;
         const coverToUse = uploadedImageDataUrl || activeChannel.defaultCover;
 
+        // Mit Studio-Schlüssel: dauerhaft online in die Radio-Bibliothek (für alle Hörer).
+        const key = studioKey();
+        if (key) {
+          try {
+            const onlineTracks: RadioTrack[] = [];
+            for (const file of audioFiles) {
+              const eintrag = await hochladen(file, activeChannel.id, key);
+              onlineTracks.push({ ...eintragZuTrack(eintrag, activeChannel), bpm: baseBpm, cover: coverToUse });
+            }
+            const firstOnlineIndex = activeChannel.tracks.length;
+            setManifest((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                channels: prev.channels.map((ch) =>
+                  ch.id === activeChannel.id ? { ...ch, tracks: [...ch.tracks, ...onlineTracks] } : ch
+                ),
+              };
+            });
+            setTrackIndexByChannel((prev) => ({ ...prev, [activeChannel.id]: firstOnlineIndex }));
+            const first = onlineTracks[0];
+            triggerCueAnnouncement(first.cue || activeChannel.stationCue);
+            if (engineRef.current) {
+              void engineRef.current.playTrack(first, activeChannel.pulseProfile, {
+                crossfadeSec,
+                fallbackSequence: activeChannel.toneSequence,
+              });
+            }
+            return 'online';
+          } catch (err) {
+            console.warn('Radio-Bibliothek: Upload fehlgeschlagen, speichere lokal', err);
+          }
+        }
+
         const newTracks: RadioTrack[] = [];
         for (let i = 0; i < audioFiles.length; i++) {
           const file = audioFiles[i];
@@ -1591,7 +1629,9 @@ export default function App() {
             fallbackSequence: activeChannel.toneSequence,
           });
         }
+        return 'lokal';
       }
+      return 'lokal';
     },
     [activeChannel, activeTrack, activeTrackIndex, crossfadeSec, triggerCueAnnouncement]
   );
@@ -1877,11 +1917,16 @@ export default function App() {
       if (audioFiles.length === 0 && imageFiles.length === 0) {
         setPageDropNote('Keine Audio- oder Bilddatei erkannt (mp3, wav, ogg, flac, m4a, jpg, png).');
       } else {
-        handleFilesAccepted({ audioFiles, imageFiles });
         const parts: string[] = [];
         if (audioFiles.length) parts.push(`${audioFiles.length} Stück${audioFiles.length > 1 ? 'e' : ''}`);
         if (imageFiles.length) parts.push(`${imageFiles.length} Cover`);
-        setPageDropNote(`${parts.join(' + ')} in ${activeChannelNameForDrop} übernommen (bleibt in diesem Browser gespeichert).`);
+        setPageDropNote(`${parts.join(' + ')} werden übernommen …`);
+        void Promise.resolve(handleFilesAccepted({ audioFiles, imageFiles })).then((wo) => {
+          const hinweis = wo === 'online' ? 'jetzt online für alle Hörer' : 'bleibt in diesem Browser gespeichert';
+          setPageDropNote(`${parts.join(' + ')} in ${activeChannelNameForDrop} übernommen (${hinweis}).`);
+          window.setTimeout(() => setPageDropNote(null), 6000);
+        });
+        return;
       }
       window.setTimeout(() => setPageDropNote(null), 6000);
     };
