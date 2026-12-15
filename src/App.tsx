@@ -71,7 +71,7 @@ import {
   zipStore,
   type JamContext,
 } from './utils/jamRelease';
-import { isSpeechSupported, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+import { isSpeechSupported, registerCueAudio, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
 import {
   DEFAULT_SEED_UNIVERSAL_ITEMS,
   resolveChannelForId,
@@ -168,8 +168,8 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
   const channels: RadioChannel[] = rawChannels.map((c: Record<string, unknown>, cIdx: number) => {
     const id = String(c.id ?? `channel-${cIdx}`);
     const code = String(c.code ?? '');
-    const frequency = String(c.frequency ?? (code.replace(/^FM\s*/i, '') || '128.0'));
-    const band = String(c.band ?? 'FM');
+    const frequency = String(c.frequency ?? (code.replace(/^(FM|KANAL)\s*/i, '') || '01'));
+    const band = String(c.band ?? 'KANAL');
     const name = String(c.name ?? id);
     const defaultCover = String(c.defaultCover ?? c.cover_url ?? '');
     const channelSeq = Array.isArray(c.toneSequence)
@@ -197,6 +197,9 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
       };
     });
 
+    if (typeof c.stationCueAudio === 'string' && c.stationCue) {
+      registerCueAudio(String(c.stationCue), c.stationCueAudio);
+    }
     return {
       id,
       frequency,
@@ -208,7 +211,7 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
       voiceEnabled: Boolean(c.voiceEnabled),
       pulseProfile: (c.pulseProfile as RadioChannel['pulseProfile']) ?? 'schnittkante',
       toneSequence: channelSeq,
-      stationCue: String(c.stationCue ?? c.cue ?? `${band} ${frequency} — ${name}`),
+      stationCue: String(c.stationCue ?? c.cue ?? name),
       defaultCover,
       tracks,
     };
@@ -1670,10 +1673,14 @@ export default function App() {
           }),
         });
 
-        const data = (await response.json()) as {
-          item?: UniversalRadioItem;
-          error?: string;
-        };
+        // Kein blindes response.json(): eine HTML-Fehlerseite (z. B. 404) ergab früher den „JSON-Fehler“.
+        const rawBody = await response.text();
+        let data: { item?: UniversalRadioItem; error?: string } = {};
+        try {
+          data = rawBody ? (JSON.parse(rawBody) as typeof data) : {};
+        } catch {
+          data = { error: `Signal-Synthese nicht erreichbar (HTTP ${response.status}).` };
+        }
         if (!response.ok || !data.item) {
           throw new Error(data.error || `HTTP ${response.status}`);
         }

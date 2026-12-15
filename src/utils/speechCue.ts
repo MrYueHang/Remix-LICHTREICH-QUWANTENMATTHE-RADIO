@@ -102,6 +102,14 @@ export function listVoices(): SpeechSynthesisVoice[] {
 }
 
 export function stopStationCueSpeech(): void {
+  if (currentCueAudio) {
+    try {
+      currentCueAudio.pause();
+    } catch {
+      // ignorieren
+    }
+    currentCueAudio = null;
+  }
   if (!isSpeechSupported()) return;
   try {
     window.speechSynthesis.cancel();
@@ -110,12 +118,68 @@ export function stopStationCueSpeech(): void {
   }
 }
 
+// Der Sender hat keine UKW-Frequenz: „FM 124.0“ oder „FM eins null eins Komma fünf“ wird nie gesprochen.
+export function stripFrequency(text: string): string {
+  return text
+    .replace(/\bFM\s*\d{2,3}(?:[.,]\d)?\s*[—·:\-]?\s*/gi, '')
+    .replace(/\bFM(?:\s+(?:null|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|komma))+[\s.,]*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+// Fertig eingesprochene Ansagen (echte Sprecherstimme statt Browser-Stimme), Schlüssel = Ansagetext.
+const cueAudio = new Map<string, string>();
+const cueKey = (text: string) => stripFrequency(text).toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
+export function registerCueAudio(text: string, url: string): void {
+  if (text && url) cueAudio.set(cueKey(text), url);
+}
+export function cueAudioFor(text: string): string | undefined {
+  return cueAudio.get(cueKey(text));
+}
+let currentCueAudio: HTMLAudioElement | null = null;
+
 export function speakStationCue(
   text: string,
   callbacks?: {
     onStart?: () => void;
     onEnd?: () => void;
   },
+  override?: Partial<VoiceSettings>
+): void {
+  text = stripFrequency(text);
+  const audioUrl = cueAudioFor(text);
+  if (audioUrl && typeof Audio !== 'undefined') {
+    try {
+      stopStationCueSpeech();
+      const settings = normalizeVoiceSettings({ ...loadVoiceSettings(), ...(override || {}) });
+      const audio = new Audio(audioUrl);
+      currentCueAudio = audio;
+      audio.volume = settings.volume;
+      let fellBack = false;
+      const fallback = () => {
+        if (fellBack) return;
+        fellBack = true;
+        currentCueAudio = null;
+        speakWithBrowserVoice(text, callbacks, override);
+      };
+      audio.onplay = () => callbacks?.onStart?.();
+      audio.onended = () => {
+        currentCueAudio = null;
+        callbacks?.onEnd?.();
+      };
+      audio.onerror = fallback;
+      void audio.play().catch(fallback);
+      return;
+    } catch {
+      // weiter mit der Browser-Stimme
+    }
+  }
+  speakWithBrowserVoice(text, callbacks, override);
+}
+
+function speakWithBrowserVoice(
+  text: string,
+  callbacks?: { onStart?: () => void; onEnd?: () => void },
   override?: Partial<VoiceSettings>
 ): void {
   if (!isSpeechSupported() || !text.trim()) {
