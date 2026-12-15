@@ -1865,10 +1865,65 @@ export default function App() {
     );
   }
 
+  // Einfacher Import: Audio/Bilder irgendwo auf die Seite ziehen -> landen im aktiven Kanal.
+  const [pageDragActive, setPageDragActive] = useState(false);
+  const [pageDropNote, setPageDropNote] = useState<string | null>(null);
+  const activeChannelNameForDrop = manifest?.channels.find((c) => c.id === activeChannelId)?.name ?? 'Kanal';
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    let depth = 0;
+    const onEnter = (e: DragEvent) => { if (!isFileDrag(e)) return; depth += 1; setPageDragActive(true); };
+    const onLeave = (e: DragEvent) => { if (!isFileDrag(e)) return; depth = Math.max(0, depth - 1); if (depth === 0) setPageDragActive(false); };
+    const onOver = (e: DragEvent) => { if (isFileDrag(e)) e.preventDefault(); };
+    const onDrop = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      depth = 0;
+      setPageDragActive(false);
+      if (e.defaultPrevented) return; // die Drop-Zone im Expertenbereich hat es schon übernommen
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      const audioFiles = files.filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac|webm)$/i.test(f.name));
+      const imageFiles = files.filter((f) => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(f.name));
+      if (audioFiles.length === 0 && imageFiles.length === 0) {
+        setPageDropNote('Keine Audio- oder Bilddatei erkannt (mp3, wav, ogg, flac, m4a, jpg, png).');
+      } else {
+        handleFilesAccepted({ audioFiles, imageFiles });
+        const parts: string[] = [];
+        if (audioFiles.length) parts.push(`${audioFiles.length} Stück${audioFiles.length > 1 ? 'e' : ''}`);
+        if (imageFiles.length) parts.push(`${imageFiles.length} Cover`);
+        setPageDropNote(`${parts.join(' + ')} in ${activeChannelNameForDrop} übernommen (bleibt in diesem Browser gespeichert).`);
+      }
+      window.setTimeout(() => setPageDropNote(null), 6000);
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [handleFilesAccepted, activeChannelNameForDrop]);
+
   if (showLanding) return <CreativeLanding onEnter={mode=>{setAppMode(mode);setShowLanding(false);window.history.replaceState(null,'','#studio');}} />;
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex flex-col">
+      {pageDragActive && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/85 border-4 border-dashed border-[#E13B22] pointer-events-none">
+          <div className="text-center px-6">
+            <div className="text-2xl font-bold tracking-tight">Loslassen</div>
+            <div className="mt-2 text-sm text-[#A8A8A0]">Stücke und Cover landen in {activeChannelNameForDrop}</div>
+          </div>
+        </div>
+      )}
+      {pageDropNote && (
+        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-[#F4F4F0] text-[#0A0A0A] text-sm font-medium px-4 py-2.5 shadow-lg max-w-[90vw]">
+          {pageDropNote}
+        </div>
+      )}
       {/* Top Bar: 3-Zone Constructivist Header */}
       <header className="border-b border-[#242422] bg-[#0A0A0A]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
