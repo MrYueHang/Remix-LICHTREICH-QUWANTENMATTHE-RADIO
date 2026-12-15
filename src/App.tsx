@@ -1855,16 +1855,6 @@ export default function App() {
     );
   }
 
-  if (!manifest || !activeChannel) {
-    return (
-      <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
-        <p className="text-xs tracking-wider text-[#A8A8A0]">
-          LADE RADIO-MANIFEST…
-        </p>
-      </main>
-    );
-  }
-
   // Einfacher Import: Audio/Bilder irgendwo auf die Seite ziehen -> landen im aktiven Kanal.
   const [pageDragActive, setPageDragActive] = useState(false);
   const [pageDropNote, setPageDropNote] = useState<string | null>(null);
@@ -1906,6 +1896,16 @@ export default function App() {
       window.removeEventListener('drop', onDrop);
     };
   }, [handleFilesAccepted, activeChannelNameForDrop]);
+
+  if (!manifest || !activeChannel) {
+    return (
+      <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
+        <p className="text-xs tracking-wider text-[#A8A8A0]">
+          LADE RADIO-MANIFEST…
+        </p>
+      </main>
+    );
+  }
 
   if (showLanding) return <CreativeLanding onEnter={mode=>{setAppMode(mode);setShowLanding(false);window.history.replaceState(null,'','#studio');}} />;
 
