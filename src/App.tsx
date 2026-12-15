@@ -292,7 +292,12 @@ export default function App() {
   const videoAbortRef = useRef<AbortController | null>(null);
 
   const [appMode, setAppMode] = useState<AppMode>('listen');
-  const [showLanding, setShowLanding] = useState(() => window.location.hash !== '#studio');
+  const [showLanding, setShowLanding] = useState(
+    () =>
+      window.location.hash !== '#studio' &&
+      !new URLSearchParams(window.location.search).get('kanal') &&
+      !/^\/folk/i.test(window.location.pathname)
+  );
   const [expertOpen, setExpertOpen] = useState<boolean>(false);
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
