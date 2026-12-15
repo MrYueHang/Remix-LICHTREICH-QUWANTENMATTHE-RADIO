@@ -50,3 +50,12 @@ test('Signal-Synthese ist als Vercel-Funktion vorhanden', async () => {
   const fs = await import('node:fs');
   assert.ok(fs.existsSync(new URL('../api/synthesize-radio-item.ts', import.meta.url)));
 });
+
+test('Kanal FOLK.NICE: 5 Stücke, je Groove + Melodie, nur eigene Synthese', () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url)));
+  const fn = m.channels.find((c) => c.id === 'folk-nice');
+  assert.ok(fn); assert.equal(fn.tracks.length, 5);
+  const grooves = fn.tracks.map((t) => t.styleTags.join(' '));
+  for (const g of ['techno', 'hip-hop', 'trip-hop', 'ska']) assert.ok(grooves.some((x) => x.includes(g)), g);
+  for (const t of fn.tracks) { assert.equal(t.melody.length, 16); assert.equal(t.audioUrl, ''); }
+});

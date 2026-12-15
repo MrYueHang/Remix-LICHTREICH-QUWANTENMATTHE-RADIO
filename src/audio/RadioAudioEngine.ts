@@ -104,6 +104,8 @@ interface DeckSlot {
   synthProfile: PulseProfile;
   synthStyleTags: string[];
   synthSequence: (number | null)[];
+  melody: (number | null)[] | null;
+  melodyRoot: number;
   activeToneLabel: string;
   activeToneId: number | null;
   activeStepIndex: number;
@@ -134,6 +136,53 @@ function buildDriveCurve(amount: number): Float32Array<ArrayBuffer> {
     curve[i] = ((1 + k * 0.25) * x) / (1 + k * 0.25 * Math.abs(x));
   }
   return curve;
+}
+
+/**
+ * Harmonika-/Klarinetten-Stimme für Folk-Kanäle: zwei leicht verstimmte
+ * Sägezähne + Rechteck eine Oktave tiefer, durch einen weichen Tiefpass,
+ * mit kurzem Vibrato. Eigene Synthese, keine fremden Aufnahmen.
+ */
+function playHarmonikaNote(
+  ctx: AudioContext,
+  freq: number,
+  time: number,
+  dur: number,
+  destination: AudioNode
+): void {
+  const out = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(4200, freq * 6), time);
+  filter.Q.value = 0.9;
+  out.gain.setValueAtTime(0.0001, time);
+  out.gain.exponentialRampToValueAtTime(0.11, time + 0.018);
+  out.gain.setValueAtTime(0.1, time + Math.max(0.03, dur * 0.7));
+  out.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.06);
+  const vib = ctx.createOscillator();
+  const vibGain = ctx.createGain();
+  vib.frequency.value = 5.6;
+  vibGain.gain.value = freq * 0.006;
+  vib.connect(vibGain);
+  const voices: [OscillatorType, number, number][] = [
+    ['sawtooth', 1, -6],
+    ['sawtooth', 1, 7],
+    ['square', 0.5, 0],
+  ];
+  for (const [type, mult, cents] of voices) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq * mult, time);
+    osc.detune.value = cents;
+    vibGain.connect(osc.frequency);
+    osc.connect(filter);
+    osc.start(time);
+    osc.stop(time + dur + 0.1);
+  }
+  filter.connect(out);
+  out.connect(destination);
+  vib.start(time);
+  vib.stop(time + dur + 0.1);
 }
 
 function defaultSequenceForProfile(profile: PulseProfile): (number | null)[] {
@@ -478,6 +527,8 @@ export class RadioAudioEngine {
           synthProfile: id === 'A' ? 'techno' : 'schnittkante',
           synthStyleTags: [],
           synthSequence: SEQUENCES_30[id === 'A' ? 0 : 1].steps,
+          melody: null,
+          melodyRoot: 220,
           activeToneLabel: '',
           activeToneId: null,
           activeStepIndex: 0,
@@ -1057,6 +1108,15 @@ export class RadioAudioEngine {
     }
     deck.activeStepIndex = step;
 
+    if (deck.melody) {
+      const semi = deck.melody[step % deck.melody.length];
+      if (semi !== null && semi !== undefined) {
+        const swingLen = (60 / deck.bpm / 4) * (step16 % 4 === 3 ? 1.9 : 0.95);
+        playHarmonikaNote(this.ctx, deck.melodyRoot * Math.pow(2, semi / 12), t, swingLen, deck.laneGains.shear);
+        hitShear.active = true;
+      }
+    }
+
     const level = deck.intensity;
     if (level >= 2) {
       const coreDest = deck.laneGains.core;
@@ -1270,7 +1330,9 @@ export class RadioAudioEngine {
     deck.bpm = Math.max(60, Math.min(180, track.bpm || 124));
     deck.nativeBpm = deck.bpm;
     deck.synthProfile = profile;
-    deck.synthStyleTags = track.universalItem?.soundSpec.styleTags ?? [];
+    deck.synthStyleTags = track.universalItem?.soundSpec.styleTags ?? track.styleTags ?? [];
+    deck.melody = Array.isArray(track.melody) && track.melody.length > 0 ? track.melody : null;
+    deck.melodyRoot = typeof track.melodyRoot === 'number' && track.melodyRoot > 40 ? track.melodyRoot : 220;
     deck.synthSequence =
       track.toneSequence && track.toneSequence.length > 0
         ? track.toneSequence

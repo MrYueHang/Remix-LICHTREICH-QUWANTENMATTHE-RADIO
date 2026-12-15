@@ -193,6 +193,9 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
           : channelSeq,
         cue: t.cue ? String(t.cue) : undefined,
         isUploaded: Boolean(t.isUploaded),
+        ...(Array.isArray(t.styleTags) ? { styleTags: (t.styleTags as unknown[]).map(String) } : {}),
+        ...(Array.isArray(t.melody) ? { melody: t.melody as (number | null)[] } : {}),
+        ...(typeof t.melodyRoot === 'number' ? { melodyRoot: t.melodyRoot } : {}),
         ...(matchedSeed ? { universalItem: matchedSeed } : {}),
       };
     });
@@ -589,7 +592,23 @@ export default function App() {
           setCrossfadeSec(normalized.defaultCrossfadeSec);
         }
 
+        const urlChannelId = (() => {
+          try {
+            const q = new URLSearchParams(window.location.search).get('kanal');
+            const raw = (q || window.location.pathname.replace(/^\/+|\/+$/g, '') || window.location.hash.replace(/^#/, ''))
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '');
+            if (!raw) return '';
+            const hit = merged.channels.find((c) => c.id === raw || c.id.startsWith(raw));
+            return hit ? hit.id : '';
+          } catch {
+            return '';
+          }
+        })();
+
         const startChannelId =
+          urlChannelId ||
           (stored.activeChannelId &&
             merged.channels.some((c) => c.id === stored.activeChannelId) &&
             stored.activeChannelId) ||
