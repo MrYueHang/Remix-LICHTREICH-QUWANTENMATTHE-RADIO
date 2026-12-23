@@ -60,10 +60,60 @@ test('Kanal FOLK.NICE: 5 Stücke, je Groove + Melodie, nur eigene Synthese', () 
   for (const t of fn.tracks) { assert.equal(t.melody.length, 16); assert.equal(t.audioUrl, ''); }
 });
 
-test('jede eingesprochene Ansage liegt als Datei vor', () => {
+test('jeder Sender hat alle fünf Aufnahmen, Schrift und passende Wortzeiten', async () => {
+  const { SENDERSTIMMEN } = await import('../src/data/senderstimmen.ts');
+  const { aufnahmeUrl } = await import('../src/utils/stationVoices.ts');
   const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url), 'utf8'));
   for (const c of m.channels) {
-    if (c.stationCueAudio) assert.ok(fs.existsSync(new URL(`../public${c.stationCueAudio}`, import.meta.url)), c.stationCueAudio);
+    const s = SENDERSTIMMEN[c.id];
+    assert.ok(s, c.id);
+    assert.ok(fs.existsSync(new URL(`../public/schrift/${s.schrift}.woff2`, import.meta.url)), s.schrift);
+    assert.deepEqual(Object.keys(s.aufnahmen).sort(), ['eigene', 'natuerlich', 'roboter', 'schlicht', 'verfremdet']);
+    for (const [art, a] of Object.entries(s.aufnahmen)) {
+      assert.ok(fs.statSync(new URL(`../public${aufnahmeUrl(c.id, art)}`, import.meta.url)).size > 10000);
+      const zeiten = a.worte.map((w) => w[1]);
+      assert.deepEqual(zeiten, [...zeiten].sort((x, y) => x - y));
+      assert.ok(zeiten.at(-1) < a.dauer, `${c.id} ${art}`);
+      assert.ok(!/\bFM\b/.test(a.worte.map((w) => w[0]).join(' ')));
+    }
+  }
+});
+
+test('Stimmwahl: Unbekanntes fliegt raus, ohne Wahl spricht die natürliche Stimme', async () => {
+  const { normalizeStimmWahl, stimmeVon, worteBis } = await import('../src/utils/stationVoices.ts');
+  assert.deepEqual(normalizeStimmWahl({ 'exil-suite': 'roboter', 'folk-nice': 'quatsch', fremd: 'eigene' }), { 'exil-suite': 'roboter' });
+  assert.deepEqual(normalizeStimmWahl(null), {});
+  assert.equal(stimmeVon('exil-suite'), 'natuerlich');
+  assert.equal(worteBis([['a', 0.1], ['b', 0.5]], 0.3), 1);
+});
+
+test('Senderansage spielt die gewählte Aufnahme, eine abgelöste stört die neue nicht', async () => {
+  const { registerSenderAnsage, speakStationCue, zeigeAnsageStumm, stopStationCueSpeech } = await import('../src/utils/speechCue.ts');
+  const { waehleStimme, aktuellerLauf } = await import('../src/utils/stationVoices.ts');
+  const audios = [];
+  globalThis.Audio = class {
+    constructor(url) { this.url = url; this.currentTime = 0; audios.push(this); }
+    play() { return new Promise((_, nein) => { this.nein = nein; }); }
+    pause() { this.nein(new Error('abgebrochen')); }
+  };
+  try {
+    registerSenderAnsage('Exil Suite. Unterwegs.', 'exil-suite');
+    speakStationCue('Exil Suite. Unterwegs.');
+    waehleStimme('exil-suite', 'eigene');
+    speakStationCue('Exil Suite. Unterwegs.');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(audios.map((a) => a.url), ['/audio/stimme/exil-suite-natuerlich.mp3', '/audio/stimme/exil-suite-eigene.mp3']);
+    audios[1].currentTime = 1.5;
+    assert.equal(aktuellerLauf().zeit(), 1.5);
+    audios[1].onended();
+    assert.equal(aktuellerLauf(), null);
+    zeigeAnsageStumm('Exil Suite. Unterwegs.');
+    assert.equal(audios.length, 2);
+    assert.equal(aktuellerLauf().sender, 'exil-suite');
+  } finally {
+    stopStationCueSpeech();
+    waehleStimme('exil-suite', 'natuerlich');
+    delete globalThis.Audio;
   }
 });
 

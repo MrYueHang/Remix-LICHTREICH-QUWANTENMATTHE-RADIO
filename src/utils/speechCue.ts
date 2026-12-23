@@ -1,5 +1,7 @@
 // Sprach-Cues (Browser-TTS). Stimme, Tempo, Tonhöhe, Lautstärke und Sprache sind steuerbar
 // und werden pro Browser gemerkt (localStorage, fehlertolerant).
+import { SENDERSTIMMEN } from '../data/senderstimmen.ts';
+import { ansageText, aufnahmeUrl, beendeLauf, starteLauf, stimmeVon } from './stationVoices.ts';
 
 export interface VoiceSettings {
   voiceURI: string | null; // null = beste verfügbare Stimme der Sprache automatisch
@@ -106,6 +108,7 @@ export function listVoices(): SpeechSynthesisVoice[] {
 }
 
 export function stopStationCueSpeech(): void {
+  beendeLauf();
   if (currentCueAudio) {
     try {
       currentCueAudio.pause();
@@ -131,59 +134,82 @@ export function stripFrequency(text: string): string {
     .trim();
 }
 
-// Fertig eingesprochene Ansagen (echte Sprecherstimme statt Browser-Stimme), Schlüssel = Ansagetext.
-const cueAudio = new Map<string, string>();
+// Senderansagen haben Aufnahmen in mehreren Arten. Schlüssel = Ansagetext aus dem Manifest.
+const senderAnsagen = new Map<string, string>();
 const cueKey = (text: string) => stripFrequency(text).toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
-export function registerCueAudio(text: string, url: string): void {
-  if (text && url) cueAudio.set(cueKey(text), url);
+export function registerSenderAnsage(text: string, sender: string): void {
+  if (text && Object.hasOwn(SENDERSTIMMEN, sender)) senderAnsagen.set(cueKey(text), sender);
 }
-export function cueAudioFor(text: string): string | undefined {
-  return cueAudio.get(cueKey(text));
+export function senderZurAnsage(text: string): string | undefined {
+  return senderAnsagen.get(cueKey(text));
 }
 let currentCueAudio: HTMLAudioElement | null = null;
 
+interface CueCallbacks {
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+// Stimme aus: Die Senderansage läuft nur als Schrift mit.
+export function zeigeAnsageStumm(text: string): void {
+  stopStationCueSpeech();
+  const sender = senderZurAnsage(text);
+  if (sender) starteLauf(sender, stimmeVon(sender));
+}
+
 export function speakStationCue(
   text: string,
-  callbacks?: {
-    onStart?: () => void;
-    onEnd?: () => void;
-  },
+  callbacks?: CueCallbacks,
   override?: Partial<VoiceSettings>
 ): void {
   text = stripFrequency(text);
-  const audioUrl = cueAudioFor(text);
-  if (audioUrl && typeof Audio !== 'undefined') {
-    try {
-      stopStationCueSpeech();
-      const settings = normalizeVoiceSettings({ ...loadVoiceSettings(), ...(override || {}) });
-      const audio = new Audio(audioUrl);
-      currentCueAudio = audio;
-      audio.volume = settings.volume;
-      let fellBack = false;
-      const fallback = () => {
-        if (fellBack) return;
-        fellBack = true;
-        currentCueAudio = null;
-        speakWithBrowserVoice(text, callbacks, override);
-      };
-      audio.onplay = () => callbacks?.onStart?.();
-      audio.onended = () => {
-        currentCueAudio = null;
-        callbacks?.onEnd?.();
-      };
-      audio.onerror = fallback;
-      void audio.play().catch(fallback);
-      return;
-    } catch {
-      // weiter mit der Browser-Stimme
-    }
+  stopStationCueSpeech();
+  const sender = senderZurAnsage(text);
+  if (!sender) {
+    speakWithBrowserVoice(text, callbacks, override);
+    return;
   }
-  speakWithBrowserVoice(text, callbacks, override);
+
+  const art = stimmeVon(sender);
+  if (art === 'geraet') {
+    starteLauf(sender, art);
+    speakWithBrowserVoice(ansageText(sender, art), callbacks, { ...override, deviceVoice: true });
+    return;
+  }
+  if (typeof Audio === 'undefined') {
+    starteLauf(sender, art);
+    callbacks?.onEnd?.();
+    return;
+  }
+
+  const audio = new Audio(aufnahmeUrl(sender, art));
+  currentCueAudio = audio;
+  audio.volume = normalizeVoiceSettings({ ...loadVoiceSettings(), ...(override || {}) }).volume;
+  starteLauf(sender, art, () => audio.currentTime);
+  // Eine abgelöste Aufnahme darf die neue nicht mehr stören.
+  const aktiv = () => currentCueAudio === audio;
+  const stumm = () => {
+    if (!aktiv()) return;
+    currentCueAudio = null;
+    starteLauf(sender, art);
+    callbacks?.onEnd?.();
+  };
+  audio.onplay = () => {
+    if (aktiv()) callbacks?.onStart?.();
+  };
+  audio.onended = () => {
+    if (!aktiv()) return;
+    currentCueAudio = null;
+    beendeLauf();
+    callbacks?.onEnd?.();
+  };
+  audio.onerror = stumm;
+  void audio.play().catch(stumm);
 }
 
 function speakWithBrowserVoice(
   text: string,
-  callbacks?: { onStart?: () => void; onEnd?: () => void },
+  callbacks?: CueCallbacks,
   override?: Partial<VoiceSettings>
 ): void {
   if (!isSpeechSupported() || !text.trim()) {
@@ -195,11 +221,9 @@ function speakWithBrowserVoice(
     const settings = normalizeVoiceSettings({ ...loadVoiceSettings(), ...(override || {}) });
     if (!settings.deviceVoice) {
       // Keine Aufnahme und Gerätestimme nicht gewünscht: Die Ansage bleibt als Text stehen.
-      stopStationCueSpeech();
       callbacks?.onEnd?.();
       return;
     }
-    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice(window.speechSynthesis.getVoices(), settings);
     if (voice) utterance.voice = voice;

@@ -148,8 +148,7 @@
           ],
           "cue": "[ID] JAM AM SEE // JOSH · CAVINDRA"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/berliner-technofreude.mp3"
+      ]
     },
     {
       "id": "quwantenmatthe-schnittkante",
@@ -322,8 +321,7 @@
           ],
           "cue": "[ID] JAM AM SEE // INDUSTRIAL × TRIP-HOP"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/quwantenmatthe-schnittkante.mp3"
+      ]
     },
     {
       "id": "triphop-keller",
@@ -440,8 +438,7 @@
           ],
           "cue": "Feuchte Wände, Leises Band · 88 BPM"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/triphop-keller.mp3"
+      ]
     },
     {
       "id": "ska-hugo-bruch",
@@ -558,8 +555,7 @@
           ],
           "cue": "Hugo schaltet um · 146 BPM"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/ska-hugo-bruch.mp3"
+      ]
     },
     {
       "id": "exil-suite",
@@ -732,8 +728,7 @@
           ],
           "cue": "Keine Termine"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/exil-suite.mp3"
+      ]
     },
     {
       "id": "folk-nice",

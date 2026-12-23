@@ -72,7 +72,7 @@ import {
   zipStore,
   type JamContext,
 } from './utils/jamRelease';
-import { isSpeechSupported, registerCueAudio, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+import { registerSenderAnsage, speakStationCue, stopStationCueSpeech, zeigeAnsageStumm } from './utils/speechCue';
 import {
   DEFAULT_SEED_UNIVERSAL_ITEMS,
   resolveChannelForId,
@@ -202,9 +202,7 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
       };
     });
 
-    if (typeof c.stationCueAudio === 'string' && c.stationCue) {
-      registerCueAudio(String(c.stationCue), c.stationCueAudio);
-    }
+    registerSenderAnsage(String(c.stationCue ?? c.cue ?? name), id);
     return {
       id,
       frequency,
@@ -272,7 +270,6 @@ export default function App() {
   const [ttsEnabled, setTtsEnabled] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [cueText, setCueText] = useState<string>('');
-  const [cueKey, setCueKey] = useState<number>(0);
 
   const [lastRecording, setLastRecording] = useState<RecordedTakeInfo | null>(null);
   const [lastRecordingWorkId, setLastRecordingWorkId] = useState<string | null>(null);
@@ -355,7 +352,6 @@ export default function App() {
   const engineRef = useRef<RadioAudioEngine | null>(null);
   const volumeRef = useRef<number>(volume);
   volumeRef.current = volume;
-  const speechAvailable = useMemo(() => isSpeechSupported(), []);
 
   const activeChannel: RadioChannel | null = useMemo(() => {
     if (!manifest || manifest.channels.length === 0) return null;
@@ -505,7 +501,6 @@ export default function App() {
 
   const triggerCueAnnouncement = useCallback((text: string, forceSpeak = false) => {
     setCueText(text);
-    setCueKey((k) => k + 1);
 
     if (forceSpeak || stateRef.current.ttsEnabled) {
       speakStationCue(text, {
@@ -518,6 +513,10 @@ export default function App() {
           engineRef.current?.setDucking(false);
         },
       });
+    } else {
+      zeigeAnsageStumm(text);
+      setIsSpeaking(false);
+      engineRef.current?.setDucking(false);
     }
   }, []);
 
@@ -666,7 +665,8 @@ export default function App() {
         crossfadeSec,
         fallbackSequence: activeChannel.toneSequence,
       });
-      triggerCueAnnouncement(activeTrack.cue || activeChannel.stationCue);
+      // Beim Einschalten meldet sich zuerst der Sender selbst.
+      triggerCueAnnouncement(activeChannel.stationCue);
     }
   }, [
     activeChannel,
@@ -1462,6 +1462,13 @@ export default function App() {
     ]
   );
 
+  // Eine Stimme antippen heißt: sie hören wollen. Darum geht die Stimme dabei an.
+  const handleSpeakStation = useCallback(() => {
+    if (!activeChannel) return;
+    setTtsEnabled(true);
+    triggerCueAnnouncement(activeChannel.stationCue, true);
+  }, [activeChannel, triggerCueAnnouncement]);
+
   const handleToggleTts = useCallback(() => {
     setTtsEnabled((prev) => {
       const next = !prev;
@@ -1975,7 +1982,7 @@ export default function App() {
       )}
       {/* Top Bar: 3-Zone Constructivist Header */}
       <header className="border-b border-[#242422] bg-[#0A0A0A]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
           <span className="text-sm sm:text-base font-bold tracking-tight text-[#F4F4F0] whitespace-nowrap shrink-0">
             {manifest.stationTitle}
           </span>
@@ -1994,20 +2001,19 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleTts}
-              disabled={!speechAvailable}
               aria-pressed={ttsEnabled}
               className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 ttsEnabled
                   ? 'border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A]'
                   : 'border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:border-[#F4F4F0]'
-              } disabled:opacity-40 disabled:cursor-not-allowed`}
+              }`}
             >
               {ttsEnabled ? (
                 <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               ) : (
                 <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
-              <span>{ttsEnabled ? 'VOICE CUE: ON' : 'VOICE CUE: OFF'}</span>
+              <span>{ttsEnabled ? 'STIMME AN' : 'STIMME AUS'}</span>
             </button>
             <VoiceSettingsPanel />
           </div>
@@ -2149,14 +2155,12 @@ export default function App() {
               />
 
               <StationCueTicker
+                channelId={activeChannel.id}
+                channelName={activeChannel.name}
                 cueText={cueText || activeChannel.stationCue}
-                cueKey={cueKey}
                 ttsEnabled={ttsEnabled}
                 isSpeaking={isSpeaking}
-                speechSupported={speechAvailable}
-                onSpeakNow={() =>
-                  triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
-                }
+                onSpeakStation={handleSpeakStation}
               />
             </section>
           </div>
@@ -2212,14 +2216,12 @@ export default function App() {
             />
 
             <StationCueTicker
+              channelId={activeChannel.id}
+              channelName={activeChannel.name}
               cueText={cueText || activeChannel.stationCue}
-              cueKey={cueKey}
               ttsEnabled={ttsEnabled}
               isSpeaking={isSpeaking}
-              speechSupported={speechAvailable}
-              onSpeakNow={() =>
-                triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
-              }
+              onSpeakStation={handleSpeakStation}
             />
           </div>
         )}
