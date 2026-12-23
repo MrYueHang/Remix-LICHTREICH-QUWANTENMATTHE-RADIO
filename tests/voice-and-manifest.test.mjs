@@ -66,3 +66,21 @@ test('jede eingesprochene Ansage liegt als Datei vor', () => {
     if (c.stationCueAudio) assert.ok(fs.existsSync(new URL(`../public${c.stationCueAudio}`, import.meta.url)), c.stationCueAudio);
   }
 });
+
+test('Ansage ohne Aufnahme bleibt Text, Gerätestimme spricht nur auf Wunsch', async () => {
+  const { speakStationCue } = await import('../src/utils/speechCue.ts');
+  const gesprochen = [];
+  globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  globalThis.window = { speechSynthesis: { cancel() {}, getVoices: () => [], speak: (u) => gesprochen.push(u.text) } };
+  try {
+    let ende = 0;
+    speakStationCue('Ohne Aufnahme', { onEnd: () => { ende += 1; } });
+    assert.deepEqual(gesprochen, []);
+    assert.equal(ende, 1);
+    speakStationCue('Auf Wunsch', undefined, { deviceVoice: true });
+    assert.deepEqual(gesprochen, ['Auf Wunsch']);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.SpeechSynthesisUtterance;
+  }
+});

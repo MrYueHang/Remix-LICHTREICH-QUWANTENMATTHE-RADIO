@@ -7,6 +7,8 @@ export interface VoiceSettings {
   rate: number; // 0.5 … 1.6
   pitch: number; // 0.5 … 1.5
   volume: number; // 0 … 1
+  // Ansagen ohne Aufnahme von der Gerätestimme sprechen lassen. Aus = nur Text, nie blechern.
+  deviceVoice: boolean;
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -15,6 +17,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   rate: 0.96,
   pitch: 1.0,
   volume: 0.9,
+  deviceVoice: false,
 };
 
 const STORAGE_KEY = 'lichtreich-radio.voice-settings.v1';
@@ -32,6 +35,7 @@ export function normalizeVoiceSettings(input: Partial<VoiceSettings> | null | un
     rate: clamp(s.rate, 0.5, 1.6, DEFAULT_VOICE_SETTINGS.rate),
     pitch: clamp(s.pitch, 0.5, 1.5, DEFAULT_VOICE_SETTINGS.pitch),
     volume: clamp(s.volume, 0, 1, DEFAULT_VOICE_SETTINGS.volume),
+    deviceVoice: s.deviceVoice === true,
   };
 }
 
@@ -189,6 +193,12 @@ function speakWithBrowserVoice(
 
   try {
     const settings = normalizeVoiceSettings({ ...loadVoiceSettings(), ...(override || {}) });
+    if (!settings.deviceVoice) {
+      // Keine Aufnahme und Gerätestimme nicht gewünscht: Die Ansage bleibt als Text stehen.
+      stopStationCueSpeech();
+      callbacks?.onEnd?.();
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice(window.speechSynthesis.getVoices(), settings);
