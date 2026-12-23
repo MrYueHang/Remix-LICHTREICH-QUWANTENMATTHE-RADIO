@@ -77,7 +77,7 @@ export default function VoiceSettingsPanel() {
           ))}
           <div className="flex gap-2">
             <button type="button" className="flex-1 border border-[#F4F4F0] px-2 py-1.5"
-              onClick={() => speakStationCue('Exil Suite Zenica. Hajde, putujemo!')}>
+              onClick={() => speakStationCue('Exil Suite. Hajde, putujemo!')}>
               Probe hören
             </button>
             <button type="button" className="border border-[#2C2C2A] px-2 py-1.5"

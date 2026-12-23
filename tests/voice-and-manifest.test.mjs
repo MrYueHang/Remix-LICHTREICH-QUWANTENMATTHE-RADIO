@@ -25,9 +25,9 @@ test('Manifest: 5 Sender, eindeutige IDs, Sender 5 vollständig', () => {
   const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url)));
   const ids = m.channels.flatMap((c) => [c.id, ...c.tracks.map((t) => t.id)]);
   assert.equal(new Set(ids).size, ids.length);
-  const ez = m.channels.find((c) => c.id === 'exil-suite-zenica');
+  const ez = m.channels.find((c) => c.id === 'exil-suite');
   assert.ok(ez); assert.equal(ez.tracks.length, 5);
-  for (const t of ez.tracks) { assert.ok(t.durationSec > 0); assert.match(t.audioUrl, /^\/audio\/exil-suite-zenica-0\d\.mp3$/); }
+  for (const t of ez.tracks) { assert.ok(t.durationSec > 0); assert.match(t.audioUrl, /^\/audio\/exil-suite-0\d\.mp3$/); }
 });
 
 // Wächter (14.12.): Der Sender hat keine UKW-Frequenz. Nichts darf „FM …“ ansagen,
@@ -43,7 +43,7 @@ test('keine FM-Frequenz in Ansagen und Kanälen', async () => {
 test('stripFrequency entfernt gesprochene und geschriebene Frequenzen', async () => {
   const { stripFrequency } = await import('../src/utils/speechCue.ts');
   assert.equal(stripFrequency('FM 124.0 — Berliner Technofreude.'), 'Berliner Technofreude.');
-  assert.equal(stripFrequency('FM eins null eins Komma fünf. Exil Suite Zenica.'), 'Exil Suite Zenica.');
+  assert.equal(stripFrequency('FM eins null eins Komma fünf. Exil Suite.'), 'Exil Suite.');
 });
 
 test('Signal-Synthese ist als Vercel-Funktion vorhanden', async () => {
@@ -58,4 +58,11 @@ test('Kanal FOLK.NICE: 5 Stücke, je Groove + Melodie, nur eigene Synthese', () 
   const grooves = fn.tracks.map((t) => t.styleTags.join(' '));
   for (const g of ['techno', 'hip-hop', 'trip-hop', 'ska']) assert.ok(grooves.some((x) => x.includes(g)), g);
   for (const t of fn.tracks) { assert.equal(t.melody.length, 16); assert.equal(t.audioUrl, ''); }
+});
+
+test('jede eingesprochene Ansage liegt als Datei vor', () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url), 'utf8'));
+  for (const c of m.channels) {
+    if (c.stationCueAudio) assert.ok(fs.existsSync(new URL(`../public${c.stationCueAudio}`, import.meta.url)), c.stationCueAudio);
+  }
 });

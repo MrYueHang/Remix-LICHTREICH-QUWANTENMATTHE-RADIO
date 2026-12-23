@@ -562,11 +562,11 @@
       "stationCueAudio": "/audio/stimme/ska-hugo-bruch.mp3"
     },
     {
-      "id": "exil-suite-zenica",
+      "id": "exil-suite",
       "frequency": "05",
       "band": "KANAL",
-      "name": "EXIL SUITE · ZENICA",
-      "shortLabel": "EXIL SUITE · ZENICA",
+      "name": "EXIL SUITE",
+      "shortLabel": "EXIL SUITE",
       "statusTag": "ON AIR",
       "vibe": "BALKAN · UNTERWEGS · EXIL",
       "voiceEnabled": false,
@@ -589,7 +589,7 @@
         17,
         null
       ],
-      "stationCue": "Exil Suite Zenica. Unterwegs zwischen Berlin und Zenica.",
+      "stationCue": "Exil Suite. Unterwegs.",
       "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
       "tracks": [
         {
@@ -599,7 +599,7 @@
           "bpm": 120,
           "durationSec": 191,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-01.mp3",
+          "audioUrl": "/audio/exil-suite-01.mp3",
           "toneSequence": [
             5,
             null,
@@ -622,12 +622,12 @@
         },
         {
           "id": "ez-02",
-          "title": "Pravac Zenica",
+          "title": "Pravac",
           "artist": "MrJueHang",
           "bpm": 120,
           "durationSec": 181,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-02.mp3",
+          "audioUrl": "/audio/exil-suite-02.mp3",
           "toneSequence": [
             5,
             null,
@@ -646,16 +646,16 @@
             17,
             null
           ],
-          "cue": "Pravac Zenica"
+          "cue": "Pravac"
         },
         {
           "id": "ez-03",
-          "title": "Trideset sati do Zenice",
+          "title": "Trideset sati",
           "artist": "MrJueHang",
           "bpm": 120,
           "durationSec": 178,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-03.mp3",
+          "audioUrl": "/audio/exil-suite-03.mp3",
           "toneSequence": [
             5,
             null,
@@ -674,7 +674,7 @@
             17,
             null
           ],
-          "cue": "Trideset sati do Zenice"
+          "cue": "Trideset sati"
         },
         {
           "id": "ez-04",
@@ -683,7 +683,7 @@
           "bpm": 120,
           "durationSec": 182,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-04.mp3",
+          "audioUrl": "/audio/exil-suite-04.mp3",
           "toneSequence": [
             5,
             null,
@@ -711,7 +711,7 @@
           "bpm": 120,
           "durationSec": 177,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-05.mp3",
+          "audioUrl": "/audio/exil-suite-05.mp3",
           "toneSequence": [
             5,
             null,
@@ -733,7 +733,7 @@
           "cue": "Keine Termine"
         }
       ],
-      "stationCueAudio": "/audio/stimme/exil-suite-zenica.mp3"
+      "stationCueAudio": "/audio/stimme/exil-suite.mp3"
     },
     {
       "id": "folk-nice",
@@ -924,7 +924,7 @@
         },
         {
           "id": "fn-04",
-          "title": "Blech-Offbeat Zenica",
+          "title": "Blech-Offbeat",
           "artist": "LICHTREICH Radio-Werkstatt",
           "bpm": 142,
           "durationSec": 240,
@@ -972,7 +972,7 @@
             18,
             30
           ],
-          "cue": "Blech-Offbeat Zenica"
+          "cue": "Blech-Offbeat"
         },
         {
           "id": "fn-05",

@@ -60,6 +60,7 @@ import {
   clearAllPersistedMedia,
   fileToDataUrl,
   loadMediaBlob,
+  adoptRenamedChannels,
   loadPersistedRadioState,
   saveMediaBlob,
   savePersistedRadioState,
@@ -576,7 +577,10 @@ export default function App() {
         const normalized = normalizeManifest(raw);
         setBaseManifest(normalized);
 
-        const stored = loadPersistedRadioState();
+        const stored = adoptRenamedChannels(
+          loadPersistedRadioState(),
+          normalized.channels.map((ch) => ch.id)
+        );
         const merged: RadioManifest = {
           ...normalized,
           channels: normalized.channels.map((ch) => {
@@ -609,7 +613,7 @@ export default function App() {
               .replace(/[^a-z0-9]+/g, '-')
               .replace(/^-|-$/g, '');
             if (!raw) return '';
-            const hit = merged.channels.find((c) => c.id === raw || c.id.startsWith(raw));
+            const hit = merged.channels.find((c) => c.id === raw || c.id.startsWith(raw) || raw.startsWith(`${c.id}-`));
             return hit ? hit.id : '';
           } catch {
             return '';
