@@ -54,6 +54,34 @@ export function loadPersistedRadioState(): PersistedRadioState {
   }
 }
 
+/**
+ * Wird ein Kanal umbenannt, indem ein Zusatz wegfällt („name-zusatz“ → „name“),
+ * bleiben eigene Stücke, Cover und Auswahl aus diesem Browser erhalten.
+ */
+export function adoptRenamedChannels(
+  state: PersistedRadioState,
+  channelIds: string[]
+): PersistedRadioState {
+  const rename = (id: string) =>
+    channelIds.includes(id) ? id : (channelIds.find((c) => id.startsWith(`${c}-`)) ?? id);
+  const tracks: Record<string, RadioTrack[]> = {};
+  for (const [id, list] of Object.entries(state.uploadedTracksByChannel)) {
+    const key = rename(id);
+    tracks[key] = [...(tracks[key] ?? []), ...list];
+  }
+  const covers: Record<string, string> = {};
+  for (const [id, cover] of Object.entries(state.customCoverByChannel)) {
+    const key = rename(id);
+    if (key === id || !covers[key]) covers[key] = cover;
+  }
+  return {
+    ...state,
+    activeChannelId: state.activeChannelId && rename(state.activeChannelId),
+    uploadedTracksByChannel: tracks,
+    customCoverByChannel: covers,
+  };
+}
+
 export function savePersistedRadioState(state: PersistedRadioState): void {
   if (typeof window === 'undefined') return;
   try {

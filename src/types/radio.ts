@@ -55,6 +55,12 @@ export interface RadioTrack {
   cue?: string;
   isUploaded?: boolean;
   universalItem?: UniversalRadioItem;
+  /** Stil-Hinweise aus dem Manifest (steuern den Groove: techno, hip-hop, trip-hop, ska). */
+  styleTags?: string[];
+  /** Melodie-Spur: 16 Halbtonschritte über melodyRoot (null = Pause). */
+  melody?: (number | null)[];
+  /** Grundton der Melodie in Hz. */
+  melodyRoot?: number;
 }
 
 export interface RadioChannel {
@@ -65,6 +71,8 @@ export interface RadioChannel {
   shortLabel: string;
   statusTag: string;
   vibe?: string;
+  /** Mandant (Entität), dem der Kanal gehört, z. B. mrjuehang */
+  mandant?: string;
   voiceEnabled?: boolean;
   pulseProfile: PulseProfile;
   toneSequence?: (number | null)[];

@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Handschrift je Sender */
+@font-face { font-family: "special-elite"; src: url("/schrift/special-elite.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "rubik-glitch"; src: url("/schrift/rubik-glitch.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "reenie-beanie"; src: url("/schrift/reenie-beanie.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "permanent-marker"; src: url("/schrift/permanent-marker.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "homemade-apple"; src: url("/schrift/homemade-apple.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "caveat-brush"; src: url("/schrift/caveat-brush.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "fuzzy-bubbles"; src: url("/schrift/fuzzy-bubbles.woff2") format("woff2"); font-display: swap; }
+
 @theme {
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

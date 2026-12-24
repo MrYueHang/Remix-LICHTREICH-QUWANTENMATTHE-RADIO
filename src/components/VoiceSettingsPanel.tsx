@@ -41,14 +41,19 @@ export default function VoiceSettingsPanel() {
         onClick={() => setOpen((o) => !o)}
         disabled={!supported}
         aria-expanded={open}
-        aria-label="Stimme einstellen"
+        aria-label="Gerätestimme einstellen"
         className="ml-2 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:border-[#F4F4F0] disabled:opacity-40"
       >
         <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.75} />
-        <span>STIMME</span>
+        <span>GERÄT</span>
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-80 z-50 border border-[#2C2C2A] bg-[#0A0A0A] p-4 text-xs text-[#F4F4F0] space-y-3 shadow-xl">
+        <div className="absolute left-2 sm:left-auto sm:right-0 mt-2 w-60 sm:w-80 z-50 border border-[#2C2C2A] bg-[#0A0A0A] p-4 text-xs text-[#F4F4F0] space-y-3 shadow-xl">
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5" checked={settings.deviceVoice}
+              onChange={(e) => update({ deviceVoice: e.target.checked })} />
+            <span>Gerätestimme zuschalten. Ohne Haken bleiben Ansagen ohne Aufnahme reiner Text.</span>
+          </label>
           <label className="block">
             <span className="text-[#787872]">Sprache</span>
             <select className="mt-1 w-full bg-[#111110] border border-[#2C2C2A] p-1.5" value={settings.lang}
@@ -77,8 +82,8 @@ export default function VoiceSettingsPanel() {
           ))}
           <div className="flex gap-2">
             <button type="button" className="flex-1 border border-[#F4F4F0] px-2 py-1.5"
-              onClick={() => speakStationCue('Exil Suite Zenica. Hajde, putujemo!')}>
-              Probe hören
+              onClick={() => speakStationCue('So klingt die Stimme deines Geräts.', undefined, { deviceVoice: true })}>
+              Gerätestimme hören
             </button>
             <button type="button" className="border border-[#2C2C2A] px-2 py-1.5"
               onClick={() => setSettings(saveVoiceSettings({ ...DEFAULT_VOICE_SETTINGS }))}>

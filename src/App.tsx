@@ -60,6 +60,7 @@ import {
   clearAllPersistedMedia,
   fileToDataUrl,
   loadMediaBlob,
+  adoptRenamedChannels,
   loadPersistedRadioState,
   saveMediaBlob,
   savePersistedRadioState,
@@ -71,12 +72,13 @@ import {
   zipStore,
   type JamContext,
 } from './utils/jamRelease';
-import { isSpeechSupported, registerCueAudio, speakStationCue, stopStationCueSpeech } from './utils/speechCue';
+import { registerSenderAnsage, speakStationCue, stopStationCueSpeech, zeigeAnsageStumm } from './utils/speechCue';
 import {
   DEFAULT_SEED_UNIVERSAL_ITEMS,
   resolveChannelForId,
 } from './utils/universalItemHelpers';
 import { renderWorkVideo } from './utils/videoProducer';
+import { studioKey, ladeBibliothek, mitBibliothek, hochladen, eintragZuTrack } from './utils/bibliothek';
 
 function cleanTitleFromFilename(filename: string): string {
   return (
@@ -193,13 +195,14 @@ function normalizeManifest(raw: Record<string, unknown>): RadioManifest {
           : channelSeq,
         cue: t.cue ? String(t.cue) : undefined,
         isUploaded: Boolean(t.isUploaded),
+        ...(Array.isArray(t.styleTags) ? { styleTags: (t.styleTags as unknown[]).map(String) } : {}),
+        ...(Array.isArray(t.melody) ? { melody: t.melody as (number | null)[] } : {}),
+        ...(typeof t.melodyRoot === 'number' ? { melodyRoot: t.melodyRoot } : {}),
         ...(matchedSeed ? { universalItem: matchedSeed } : {}),
       };
     });
 
-    if (typeof c.stationCueAudio === 'string' && c.stationCue) {
-      registerCueAudio(String(c.stationCue), c.stationCueAudio);
-    }
+    registerSenderAnsage(String(c.stationCue ?? c.cue ?? name), id);
     return {
       id,
       frequency,
@@ -267,7 +270,6 @@ export default function App() {
   const [ttsEnabled, setTtsEnabled] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [cueText, setCueText] = useState<string>('');
-  const [cueKey, setCueKey] = useState<number>(0);
 
   const [lastRecording, setLastRecording] = useState<RecordedTakeInfo | null>(null);
   const [lastRecordingWorkId, setLastRecordingWorkId] = useState<string | null>(null);
@@ -289,7 +291,12 @@ export default function App() {
   const videoAbortRef = useRef<AbortController | null>(null);
 
   const [appMode, setAppMode] = useState<AppMode>('listen');
-  const [showLanding, setShowLanding] = useState(() => window.location.hash !== '#studio');
+  const [showLanding, setShowLanding] = useState(
+    () =>
+      window.location.hash !== '#studio' &&
+      !new URLSearchParams(window.location.search).get('kanal') &&
+      !/^\/(folk|real-state-of-things)/i.test(window.location.pathname)
+  );
   const [expertOpen, setExpertOpen] = useState<boolean>(false);
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>({
@@ -345,7 +352,6 @@ export default function App() {
   const engineRef = useRef<RadioAudioEngine | null>(null);
   const volumeRef = useRef<number>(volume);
   volumeRef.current = volume;
-  const speechAvailable = useMemo(() => isSpeechSupported(), []);
 
   const activeChannel: RadioChannel | null = useMemo(() => {
     if (!manifest || manifest.channels.length === 0) return null;
@@ -495,7 +501,6 @@ export default function App() {
 
   const triggerCueAnnouncement = useCallback((text: string, forceSpeak = false) => {
     setCueText(text);
-    setCueKey((k) => k + 1);
 
     if (forceSpeak || stateRef.current.ttsEnabled) {
       speakStationCue(text, {
@@ -508,6 +513,10 @@ export default function App() {
           engineRef.current?.setDucking(false);
         },
       });
+    } else {
+      zeigeAnsageStumm(text);
+      setIsSpeaking(false);
+      engineRef.current?.setDucking(false);
     }
   }, []);
 
@@ -567,7 +576,10 @@ export default function App() {
         const normalized = normalizeManifest(raw);
         setBaseManifest(normalized);
 
-        const stored = loadPersistedRadioState();
+        const stored = adoptRenamedChannels(
+          loadPersistedRadioState(),
+          normalized.channels.map((ch) => ch.id)
+        );
         const merged: RadioManifest = {
           ...normalized,
           channels: normalized.channels.map((ch) => {
@@ -585,11 +597,30 @@ export default function App() {
         };
 
         setManifest(merged);
+        void ladeBibliothek().then((eintraege) => {
+          if (eintraege.length) setManifest((prev) => (prev ? mitBibliothek(prev, eintraege) : prev));
+        });
         if (stored.crossfadeSec === undefined) {
           setCrossfadeSec(normalized.defaultCrossfadeSec);
         }
 
+        const urlChannelId = (() => {
+          try {
+            const q = new URLSearchParams(window.location.search).get('kanal');
+            const raw = (q || window.location.pathname.replace(/^\/+|\/+$/g, '') || window.location.hash.replace(/^#/, ''))
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '');
+            if (!raw) return '';
+            const hit = merged.channels.find((c) => c.id === raw || c.id.startsWith(raw) || raw.startsWith(`${c.id}-`));
+            return hit ? hit.id : '';
+          } catch {
+            return '';
+          }
+        })();
+
         const startChannelId =
+          urlChannelId ||
           (stored.activeChannelId &&
             merged.channels.some((c) => c.id === stored.activeChannelId) &&
             stored.activeChannelId) ||
@@ -634,7 +665,8 @@ export default function App() {
         crossfadeSec,
         fallbackSequence: activeChannel.toneSequence,
       });
-      triggerCueAnnouncement(activeTrack.cue || activeChannel.stationCue);
+      // Beim Einschalten meldet sich zuerst der Sender selbst.
+      triggerCueAnnouncement(activeChannel.stationCue);
     }
   }, [
     activeChannel,
@@ -1430,6 +1462,13 @@ export default function App() {
     ]
   );
 
+  // Eine Stimme antippen heißt: sie hören wollen. Darum geht die Stimme dabei an.
+  const handleSpeakStation = useCallback(() => {
+    if (!activeChannel) return;
+    setTtsEnabled(true);
+    triggerCueAnnouncement(activeChannel.stationCue, true);
+  }, [activeChannel, triggerCueAnnouncement]);
+
   const handleToggleTts = useCallback(() => {
     setTtsEnabled((prev) => {
       const next = !prev;
@@ -1500,6 +1539,40 @@ export default function App() {
         const baseBpm = bpmOverride ?? activeTrack?.bpm ?? 128;
         const coverToUse = uploadedImageDataUrl || activeChannel.defaultCover;
 
+        // Mit Studio-Schlüssel: dauerhaft online in die Radio-Bibliothek (für alle Hörer).
+        const key = studioKey();
+        if (key) {
+          try {
+            const onlineTracks: RadioTrack[] = [];
+            for (const file of audioFiles) {
+              const eintrag = await hochladen(file, activeChannel.id, key);
+              onlineTracks.push({ ...eintragZuTrack(eintrag, activeChannel), bpm: baseBpm, cover: coverToUse });
+            }
+            const firstOnlineIndex = activeChannel.tracks.length;
+            setManifest((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                channels: prev.channels.map((ch) =>
+                  ch.id === activeChannel.id ? { ...ch, tracks: [...ch.tracks, ...onlineTracks] } : ch
+                ),
+              };
+            });
+            setTrackIndexByChannel((prev) => ({ ...prev, [activeChannel.id]: firstOnlineIndex }));
+            const first = onlineTracks[0];
+            triggerCueAnnouncement(first.cue || activeChannel.stationCue);
+            if (engineRef.current) {
+              void engineRef.current.playTrack(first, activeChannel.pulseProfile, {
+                crossfadeSec,
+                fallbackSequence: activeChannel.toneSequence,
+              });
+            }
+            return 'online';
+          } catch (err) {
+            console.warn('Radio-Bibliothek: Upload fehlgeschlagen, speichere lokal', err);
+          }
+        }
+
         const newTracks: RadioTrack[] = [];
         for (let i = 0; i < audioFiles.length; i++) {
           const file = audioFiles[i];
@@ -1567,7 +1640,9 @@ export default function App() {
             fallbackSequence: activeChannel.toneSequence,
           });
         }
+        return 'lokal';
       }
+      return 'lokal';
     },
     [activeChannel, activeTrack, activeTrackIndex, crossfadeSec, triggerCueAnnouncement]
   );
@@ -1831,6 +1906,53 @@ export default function App() {
     );
   }
 
+  // Einfacher Import: Audio/Bilder irgendwo auf die Seite ziehen -> landen im aktiven Kanal.
+  const [pageDragActive, setPageDragActive] = useState(false);
+  const [pageDropNote, setPageDropNote] = useState<string | null>(null);
+  const activeChannelNameForDrop = manifest?.channels.find((c) => c.id === activeChannelId)?.name ?? 'Kanal';
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    let depth = 0;
+    const onEnter = (e: DragEvent) => { if (!isFileDrag(e)) return; depth += 1; setPageDragActive(true); };
+    const onLeave = (e: DragEvent) => { if (!isFileDrag(e)) return; depth = Math.max(0, depth - 1); if (depth === 0) setPageDragActive(false); };
+    const onOver = (e: DragEvent) => { if (isFileDrag(e)) e.preventDefault(); };
+    const onDrop = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      depth = 0;
+      setPageDragActive(false);
+      if (e.defaultPrevented) return; // die Drop-Zone im Expertenbereich hat es schon übernommen
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      const audioFiles = files.filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac|webm)$/i.test(f.name));
+      const imageFiles = files.filter((f) => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(f.name));
+      if (audioFiles.length === 0 && imageFiles.length === 0) {
+        setPageDropNote('Keine Audio- oder Bilddatei erkannt (mp3, wav, ogg, flac, m4a, jpg, png).');
+      } else {
+        const parts: string[] = [];
+        if (audioFiles.length) parts.push(`${audioFiles.length} Stück${audioFiles.length > 1 ? 'e' : ''}`);
+        if (imageFiles.length) parts.push(`${imageFiles.length} Cover`);
+        setPageDropNote(`${parts.join(' + ')} werden übernommen …`);
+        void Promise.resolve(handleFilesAccepted({ audioFiles, imageFiles })).then((wo) => {
+          const hinweis = wo === 'online' ? 'jetzt online für alle Hörer' : 'bleibt in diesem Browser gespeichert';
+          setPageDropNote(`${parts.join(' + ')} in ${activeChannelNameForDrop} übernommen (${hinweis}).`);
+          window.setTimeout(() => setPageDropNote(null), 6000);
+        });
+        return;
+      }
+      window.setTimeout(() => setPageDropNote(null), 6000);
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [handleFilesAccepted, activeChannelNameForDrop]);
+
   if (!manifest || !activeChannel) {
     return (
       <main className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex items-center justify-center p-6">
@@ -1845,9 +1967,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#F4F4F0] flex flex-col">
+      {pageDragActive && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/85 border-4 border-dashed border-[#E13B22] pointer-events-none">
+          <div className="text-center px-6">
+            <div className="text-2xl font-bold tracking-tight">Loslassen</div>
+            <div className="mt-2 text-sm text-[#A8A8A0]">Stücke und Cover landen in {activeChannelNameForDrop}</div>
+          </div>
+        </div>
+      )}
+      {pageDropNote && (
+        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-[#F4F4F0] text-[#0A0A0A] text-sm font-medium px-4 py-2.5 shadow-lg max-w-[90vw]">
+          {pageDropNote}
+        </div>
+      )}
       {/* Top Bar: 3-Zone Constructivist Header */}
       <header className="border-b border-[#242422] bg-[#0A0A0A]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
           <span className="text-sm sm:text-base font-bold tracking-tight text-[#F4F4F0] whitespace-nowrap shrink-0">
             {manifest.stationTitle}
           </span>
@@ -1866,20 +2001,19 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleTts}
-              disabled={!speechAvailable}
               aria-pressed={ttsEnabled}
               className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 ttsEnabled
                   ? 'border-[#F4F4F0] bg-[#F4F4F0] text-[#0A0A0A]'
                   : 'border-[#2C2C2A] bg-[#111110] text-[#F4F4F0] hover:border-[#F4F4F0]'
-              } disabled:opacity-40 disabled:cursor-not-allowed`}
+              }`}
             >
               {ttsEnabled ? (
                 <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               ) : (
                 <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
-              <span>{ttsEnabled ? 'VOICE CUE: ON' : 'VOICE CUE: OFF'}</span>
+              <span>{ttsEnabled ? 'STIMME AN' : 'STIMME AUS'}</span>
             </button>
             <VoiceSettingsPanel />
           </div>
@@ -2021,14 +2155,12 @@ export default function App() {
               />
 
               <StationCueTicker
+                channelId={activeChannel.id}
+                channelName={activeChannel.name}
                 cueText={cueText || activeChannel.stationCue}
-                cueKey={cueKey}
                 ttsEnabled={ttsEnabled}
                 isSpeaking={isSpeaking}
-                speechSupported={speechAvailable}
-                onSpeakNow={() =>
-                  triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
-                }
+                onSpeakStation={handleSpeakStation}
               />
             </section>
           </div>
@@ -2084,14 +2216,12 @@ export default function App() {
             />
 
             <StationCueTicker
+              channelId={activeChannel.id}
+              channelName={activeChannel.name}
               cueText={cueText || activeChannel.stationCue}
-              cueKey={cueKey}
               ttsEnabled={ttsEnabled}
               isSpeaking={isSpeaking}
-              speechSupported={speechAvailable}
-              onSpeakNow={() =>
-                triggerCueAnnouncement(cueText || activeChannel.stationCue, true)
-              }
+              onSpeakStation={handleSpeakStation}
             />
           </div>
         )}

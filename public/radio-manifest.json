@@ -148,8 +148,7 @@
           ],
           "cue": "[ID] JAM AM SEE // JOSH · CAVINDRA"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/berliner-technofreude.mp3"
+      ]
     },
     {
       "id": "quwantenmatthe-schnittkante",
@@ -322,8 +321,7 @@
           ],
           "cue": "[ID] JAM AM SEE // INDUSTRIAL × TRIP-HOP"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/quwantenmatthe-schnittkante.mp3"
+      ]
     },
     {
       "id": "triphop-keller",
@@ -440,8 +438,7 @@
           ],
           "cue": "Feuchte Wände, Leises Band · 88 BPM"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/triphop-keller.mp3"
+      ]
     },
     {
       "id": "ska-hugo-bruch",
@@ -558,15 +555,14 @@
           ],
           "cue": "Hugo schaltet um · 146 BPM"
         }
-      ],
-      "stationCueAudio": "/audio/stimme/ska-hugo-bruch.mp3"
+      ]
     },
     {
-      "id": "exil-suite-zenica",
+      "id": "exil-suite",
       "frequency": "05",
       "band": "KANAL",
-      "name": "EXIL SUITE · ZENICA",
-      "shortLabel": "EXIL SUITE · ZENICA",
+      "name": "EXIL SUITE",
+      "shortLabel": "EXIL SUITE",
       "statusTag": "ON AIR",
       "vibe": "BALKAN · UNTERWEGS · EXIL",
       "voiceEnabled": false,
@@ -589,7 +585,7 @@
         17,
         null
       ],
-      "stationCue": "Exil Suite Zenica. Unterwegs zwischen Berlin und Zenica.",
+      "stationCue": "Exil Suite. Unterwegs.",
       "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
       "tracks": [
         {
@@ -599,7 +595,7 @@
           "bpm": 120,
           "durationSec": 191,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-01.mp3",
+          "audioUrl": "/audio/exil-suite-01.mp3",
           "toneSequence": [
             5,
             null,
@@ -622,12 +618,12 @@
         },
         {
           "id": "ez-02",
-          "title": "Pravac Zenica",
+          "title": "Pravac",
           "artist": "MrJueHang",
           "bpm": 120,
           "durationSec": 181,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-02.mp3",
+          "audioUrl": "/audio/exil-suite-02.mp3",
           "toneSequence": [
             5,
             null,
@@ -646,16 +642,16 @@
             17,
             null
           ],
-          "cue": "Pravac Zenica"
+          "cue": "Pravac"
         },
         {
           "id": "ez-03",
-          "title": "Trideset sati do Zenice",
+          "title": "Trideset sati",
           "artist": "MrJueHang",
           "bpm": 120,
           "durationSec": 178,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-03.mp3",
+          "audioUrl": "/audio/exil-suite-03.mp3",
           "toneSequence": [
             5,
             null,
@@ -674,7 +670,7 @@
             17,
             null
           ],
-          "cue": "Trideset sati do Zenice"
+          "cue": "Trideset sati"
         },
         {
           "id": "ez-04",
@@ -683,7 +679,7 @@
           "bpm": 120,
           "durationSec": 182,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-04.mp3",
+          "audioUrl": "/audio/exil-suite-04.mp3",
           "toneSequence": [
             5,
             null,
@@ -711,7 +707,7 @@
           "bpm": 120,
           "durationSec": 177,
           "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
-          "audioUrl": "/audio/exil-suite-zenica-05.mp3",
+          "audioUrl": "/audio/exil-suite-05.mp3",
           "toneSequence": [
             5,
             null,
@@ -732,8 +728,652 @@
           ],
           "cue": "Keine Termine"
         }
+      ]
+    },
+    {
+      "id": "folk-nice",
+      "frequency": "06",
+      "band": "KANAL",
+      "name": "FOLK.NICE",
+      "shortLabel": "FOLK.NICE",
+      "statusTag": "ON AIR",
+      "vibe": "BALKAN-FOLK × BERLINER TECHNO · SKA · TRIP-HOP · HIP-HOP",
+      "voiceEnabled": false,
+      "pulseProfile": "skabruch",
+      "toneSequence": [
+        5,
+        null,
+        9,
+        null,
+        5,
+        null,
+        17,
+        null,
+        5,
+        null,
+        9,
+        21,
+        5,
+        null,
+        17,
+        null
       ],
-      "stationCueAudio": "/audio/stimme/exil-suite-zenica.mp3"
+      "stationCue": "Folk punkt nice. Balkan-Folk trifft Techno, Hip-Hop, Trip-Hop und Ska.",
+      "defaultCover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+      "tracks": [
+        {
+          "id": "fn-01",
+          "title": "Kolo im Betonring",
+          "artist": "LICHTREICH Radio-Werkstatt",
+          "bpm": 128,
+          "durationSec": 240,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "",
+          "styleTags": [
+            "techno",
+            "balkan folk",
+            "kolo"
+          ],
+          "melody": [
+            0,
+            null,
+            1,
+            null,
+            4,
+            null,
+            5,
+            4,
+            7,
+            null,
+            5,
+            4,
+            1,
+            null,
+            0,
+            null
+          ],
+          "melodyRoot": 196.0,
+          "toneSequence": [
+            5,
+            null,
+            9,
+            null,
+            5,
+            null,
+            17,
+            null,
+            5,
+            null,
+            9,
+            21,
+            5,
+            null,
+            17,
+            null
+          ],
+          "cue": "Kolo im Betonring"
+        },
+        {
+          "id": "fn-02",
+          "title": "Čoček Boom-Bap",
+          "artist": "LICHTREICH Radio-Werkstatt",
+          "bpm": 94,
+          "durationSec": 240,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "",
+          "styleTags": [
+            "hip-hop",
+            "boom bap",
+            "cocek"
+          ],
+          "melody": [
+            7,
+            null,
+            null,
+            8,
+            7,
+            null,
+            5,
+            null,
+            4,
+            null,
+            5,
+            null,
+            1,
+            null,
+            0,
+            null
+          ],
+          "melodyRoot": 220.0,
+          "toneSequence": [
+            1,
+            null,
+            null,
+            20,
+            null,
+            null,
+            1,
+            null,
+            null,
+            1,
+            20,
+            null,
+            null,
+            null,
+            22,
+            null
+          ],
+          "cue": "Čoček Boom-Bap"
+        },
+        {
+          "id": "fn-03",
+          "title": "Sevdah im Keller",
+          "artist": "LICHTREICH Radio-Werkstatt",
+          "bpm": 84,
+          "durationSec": 240,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "",
+          "styleTags": [
+            "trip-hop",
+            "dub",
+            "sevdah"
+          ],
+          "melody": [
+            12,
+            null,
+            null,
+            null,
+            10,
+            null,
+            8,
+            null,
+            7,
+            null,
+            null,
+            null,
+            5,
+            4,
+            null,
+            null
+          ],
+          "melodyRoot": 174.61,
+          "toneSequence": [
+            1,
+            null,
+            7,
+            null,
+            null,
+            13,
+            null,
+            8,
+            2,
+            null,
+            15,
+            null,
+            5,
+            null,
+            14,
+            null
+          ],
+          "cue": "Sevdah im Keller"
+        },
+        {
+          "id": "fn-04",
+          "title": "Blech-Offbeat",
+          "artist": "LICHTREICH Radio-Werkstatt",
+          "bpm": 142,
+          "durationSec": 240,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "",
+          "styleTags": [
+            "ska",
+            "offbeat",
+            "balkan brass"
+          ],
+          "melody": [
+            null,
+            0,
+            null,
+            4,
+            null,
+            5,
+            null,
+            7,
+            null,
+            8,
+            null,
+            7,
+            null,
+            5,
+            null,
+            4
+          ],
+          "melodyRoot": 233.08,
+          "toneSequence": [
+            5,
+            10,
+            23,
+            11,
+            6,
+            10,
+            17,
+            12,
+            5,
+            10,
+            24,
+            11,
+            6,
+            16,
+            18,
+            30
+          ],
+          "cue": "Blech-Offbeat"
+        },
+        {
+          "id": "fn-05",
+          "title": "Sedam Osmina",
+          "artist": "LICHTREICH Radio-Werkstatt",
+          "bpm": 132,
+          "durationSec": 240,
+          "cover": "/src/assets/images/cover_skahugo_bruch_1796872327736.jpg",
+          "audioUrl": "",
+          "styleTags": [
+            "techno",
+            "progressive",
+            "aksak"
+          ],
+          "melody": [
+            0,
+            null,
+            4,
+            null,
+            5,
+            7,
+            null,
+            8,
+            null,
+            7,
+            5,
+            null,
+            4,
+            1,
+            null,
+            0
+          ],
+          "melodyRoot": 207.65,
+          "toneSequence": [
+            5,
+            null,
+            9,
+            null,
+            12,
+            5,
+            null,
+            17,
+            5,
+            null,
+            9,
+            21,
+            12,
+            null,
+            17,
+            null
+          ],
+          "cue": "Sedam Osmina"
+        }
+      ],
+      "mandant": "mrjuehang"
+    },
+    {
+      "id": "real-state-of-things",
+      "frequency": "07",
+      "band": "KANAL",
+      "name": "REAL STATE OF THINGS",
+      "shortLabel": "REAL STATE",
+      "statusTag": "ON AIR",
+      "vibe": "BOOM-BAP · TRIP-HOP · MELODIC TECHNO · BLUEGRASS",
+      "voiceEnabled": false,
+      "pulseProfile": "triphop",
+      "toneSequence": [
+        3,
+        null,
+        null,
+        10,
+        null,
+        15,
+        null,
+        null,
+        3,
+        null,
+        12,
+        null,
+        null,
+        17,
+        null,
+        10
+      ],
+      "stationCue": "Real State of Things. Geh ein Stück. Bleib kurz stehen.",
+      "defaultCover": "/src/assets/images/cover_real_state_of_things.jpg",
+      "tracks": [
+        {
+          "id": "rsot-01",
+          "title": "Real State (Flöten)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 91,
+          "durationSec": 280,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-01-OrylPiqUz3HFpEAZN317eUkTvYbXHh.mp3",
+          "styleTags": [
+            "boom-bap",
+            "hip-hop",
+            "flöten"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-02",
+          "title": "Real State (Boom-Bap)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 90,
+          "durationSec": 245,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-02-hN8D239e7gbddaopJbXtPEMtrW8fTt.mp3",
+          "styleTags": [
+            "boom-bap",
+            "hip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-03",
+          "title": "Real State (Funk-Bass)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 130,
+          "durationSec": 366,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-03-vV6fuQed0trCu5SFg2hTPNEqg88LjK.mp3",
+          "styleTags": [
+            "melodic techno",
+            "funk"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-04",
+          "title": "Real State (Langfassung)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 129,
+          "durationSec": 370,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-04-6KktpwSIAoBE3O1wUobtWamV3VxloQ.mp3",
+          "styleTags": [
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "zustand-01",
+          "title": "Zustand (Techno)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 125,
+          "durationSec": 218,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/zustand-01-tt6R0tQYjTAFRQ1bYv2EUjwdeMWElC.mp3",
+          "styleTags": [
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Der wahre Zustand"
+        },
+        {
+          "id": "zustand-02",
+          "title": "Zustand (Bluegrass)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 124,
+          "durationSec": 131,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/zustand-02-yURCRZ6ajy0PuedcgtrqGciWG3g7g6.mp3",
+          "styleTags": [
+            "bluegrass",
+            "folk"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Der wahre Zustand"
+        },
+        {
+          "id": "false-self-01",
+          "title": "False Self (I)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 98,
+          "durationSec": 390,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/false-self-01-kZ2PdNA31tRIszfZZ67p4I75tPc5iK.mp3",
+          "styleTags": [
+            "trip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "False Self"
+        },
+        {
+          "id": "false-self-02",
+          "title": "False Self (II)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 104,
+          "durationSec": 389,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/false-self-02-bILvO2sUjXGkznBqOtYS5pmfTlDj8X.mp3",
+          "styleTags": [
+            "trip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "False Self"
+        },
+        {
+          "id": "equals-god-01",
+          "title": "Equals God (Trip-Hop)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 127,
+          "durationSec": 385,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/equals-god-01-VtTPcrv7W4XyV5UOPMLgYcNmkETotP.mp3",
+          "styleTags": [
+            "trip-hop",
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Equals God"
+        },
+        {
+          "id": "equals-god-02",
+          "title": "Equals God (Deep House)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 125,
+          "durationSec": 380,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/equals-god-02-Nft5pBBtj2c57xQ7r8vkrcwETowRID.mp3",
+          "styleTags": [
+            "melodic techno",
+            "deep house"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Equals God"
+        }
+      ],
+      "mandant": "mrjuehang"
     }
   ]
 }

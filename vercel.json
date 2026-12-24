@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/folk.nice",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/folk",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/real-state-of-things",
+      "destination": "/index.html"
+    }
+  ]
+}
