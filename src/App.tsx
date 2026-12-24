@@ -295,7 +295,7 @@ export default function App() {
     () =>
       window.location.hash !== '#studio' &&
       !new URLSearchParams(window.location.search).get('kanal') &&
-      !/^\/folk/i.test(window.location.pathname)
+      !/^\/(folk|real-state-of-things)/i.test(window.location.pathname)
   );
   const [expertOpen, setExpertOpen] = useState<boolean>(false);
 

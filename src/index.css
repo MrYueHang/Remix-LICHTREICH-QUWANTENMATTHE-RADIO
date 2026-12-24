@@ -7,6 +7,7 @@
 @font-face { font-family: "permanent-marker"; src: url("/schrift/permanent-marker.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "homemade-apple"; src: url("/schrift/homemade-apple.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "caveat-brush"; src: url("/schrift/caveat-brush.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "fuzzy-bubbles"; src: url("/schrift/fuzzy-bubbles.woff2") format("woff2"); font-display: swap; }
 
 @theme {
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

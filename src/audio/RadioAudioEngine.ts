@@ -1261,6 +1261,14 @@ export class RadioAudioEngine {
     };
   }
 
+  /** Entpackt belegt ein 6-Minuten-Stück über 100 MB, darum nur die letzten drei behalten. */
+  private merkeBuffer(url: string, buffer: AudioBuffer): void {
+    this.bufferCache.set(url, buffer);
+    while (this.bufferCache.size > 3) {
+      this.bufferCache.delete(this.bufferCache.keys().next().value as string);
+    }
+  }
+
   private async resolveAudioBuffer(
     url: string,
     signal: AbortSignal
@@ -1277,7 +1285,7 @@ export class RadioAudioEngine {
         const arrayBuffer = await blob.arrayBuffer();
         if (signal.aborted) return null;
         const decoded = await this.ctx.decodeAudioData(arrayBuffer);
-        this.bufferCache.set(url, decoded);
+        this.merkeBuffer(url, decoded);
         return decoded;
       }
 
@@ -1290,7 +1298,7 @@ export class RadioAudioEngine {
       const arrayBuffer = await response.arrayBuffer();
       if (signal.aborted) return null;
       const decoded = await this.ctx.decodeAudioData(arrayBuffer);
-      this.bufferCache.set(url, decoded);
+      this.merkeBuffer(url, decoded);
       return decoded;
     } catch {
       return null;

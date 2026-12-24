@@ -134,3 +134,17 @@ test('Ansage ohne Aufnahme bleibt Text, Gerätestimme spricht nur auf Wunsch', a
     delete globalThis.SpeechSynthesisUtterance;
   }
 });
+
+// Gratis mit Suno erstellt: nur ohne Einnahmen erlaubt, darum löschbar in der Radio-Bibliothek und nie im Repo.
+test('Kanal REAL STATE OF THINGS: zehn Stücke aus der Radio-Bibliothek, Herkunft genannt', () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../public/radio-manifest.json', import.meta.url)));
+  const c = m.channels.find((x) => x.id === 'real-state-of-things');
+  assert.ok(c); assert.equal(c.tracks.length, 10);
+  assert.equal(new Set(c.tracks.map((t) => t.audioUrl)).size, 10);
+  for (const t of c.tracks) {
+    assert.match(t.audioUrl, /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/bibliothek\/real-state-of-things\/[\w-]+\.mp3$/);
+    assert.match(t.artist, /mit Suno erstellt/);
+    assert.ok(t.durationSec > 60 && t.bpm > 40);
+  }
+  assert.ok(fs.existsSync(new URL(`..${c.defaultCover}`, import.meta.url)));
+});

@@ -1023,6 +1023,357 @@
         }
       ],
       "mandant": "mrjuehang"
+    },
+    {
+      "id": "real-state-of-things",
+      "frequency": "07",
+      "band": "KANAL",
+      "name": "REAL STATE OF THINGS",
+      "shortLabel": "REAL STATE",
+      "statusTag": "ON AIR",
+      "vibe": "BOOM-BAP · TRIP-HOP · MELODIC TECHNO · BLUEGRASS",
+      "voiceEnabled": false,
+      "pulseProfile": "triphop",
+      "toneSequence": [
+        3,
+        null,
+        null,
+        10,
+        null,
+        15,
+        null,
+        null,
+        3,
+        null,
+        12,
+        null,
+        null,
+        17,
+        null,
+        10
+      ],
+      "stationCue": "Real State of Things. Geh ein Stück. Bleib kurz stehen.",
+      "defaultCover": "/src/assets/images/cover_real_state_of_things.jpg",
+      "tracks": [
+        {
+          "id": "rsot-01",
+          "title": "Real State (Flöten)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 91,
+          "durationSec": 280,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-01-OrylPiqUz3HFpEAZN317eUkTvYbXHh.mp3",
+          "styleTags": [
+            "boom-bap",
+            "hip-hop",
+            "flöten"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-02",
+          "title": "Real State (Boom-Bap)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 90,
+          "durationSec": 245,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-02-hN8D239e7gbddaopJbXtPEMtrW8fTt.mp3",
+          "styleTags": [
+            "boom-bap",
+            "hip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-03",
+          "title": "Real State (Funk-Bass)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 130,
+          "durationSec": 366,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-03-vV6fuQed0trCu5SFg2hTPNEqg88LjK.mp3",
+          "styleTags": [
+            "melodic techno",
+            "funk"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "rsot-04",
+          "title": "Real State (Langfassung)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 129,
+          "durationSec": 370,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/rsot-04-6KktpwSIAoBE3O1wUobtWamV3VxloQ.mp3",
+          "styleTags": [
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "The Real State of Things"
+        },
+        {
+          "id": "zustand-01",
+          "title": "Zustand (Techno)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 125,
+          "durationSec": 218,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/zustand-01-tt6R0tQYjTAFRQ1bYv2EUjwdeMWElC.mp3",
+          "styleTags": [
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Der wahre Zustand"
+        },
+        {
+          "id": "zustand-02",
+          "title": "Zustand (Bluegrass)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 124,
+          "durationSec": 131,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/zustand-02-yURCRZ6ajy0PuedcgtrqGciWG3g7g6.mp3",
+          "styleTags": [
+            "bluegrass",
+            "folk"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Der wahre Zustand"
+        },
+        {
+          "id": "false-self-01",
+          "title": "False Self (I)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 98,
+          "durationSec": 390,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/false-self-01-kZ2PdNA31tRIszfZZ67p4I75tPc5iK.mp3",
+          "styleTags": [
+            "trip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "False Self"
+        },
+        {
+          "id": "false-self-02",
+          "title": "False Self (II)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 104,
+          "durationSec": 389,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/false-self-02-bILvO2sUjXGkznBqOtYS5pmfTlDj8X.mp3",
+          "styleTags": [
+            "trip-hop"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "False Self"
+        },
+        {
+          "id": "equals-god-01",
+          "title": "Equals God (Trip-Hop)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 127,
+          "durationSec": 385,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/equals-god-01-VtTPcrv7W4XyV5UOPMLgYcNmkETotP.mp3",
+          "styleTags": [
+            "trip-hop",
+            "melodic techno"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Equals God"
+        },
+        {
+          "id": "equals-god-02",
+          "title": "Equals God (Deep House)",
+          "artist": "Real State of Things · mit Suno erstellt",
+          "bpm": 125,
+          "durationSec": 380,
+          "cover": "/src/assets/images/cover_real_state_of_things.jpg",
+          "audioUrl": "https://dspyfmdtqefapw4g.public.blob.vercel-storage.com/bibliothek/real-state-of-things/equals-god-02-Nft5pBBtj2c57xQ7r8vkrcwETowRID.mp3",
+          "styleTags": [
+            "melodic techno",
+            "deep house"
+          ],
+          "toneSequence": [
+            3,
+            null,
+            null,
+            10,
+            null,
+            15,
+            null,
+            null,
+            3,
+            null,
+            12,
+            null,
+            null,
+            17,
+            null,
+            10
+          ],
+          "cue": "Equals God"
+        }
+      ],
+      "mandant": "mrjuehang"
     }
   ]
 }
